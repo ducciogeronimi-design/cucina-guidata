@@ -1,0 +1,65 @@
+{
+  "standard": "ricetta-guidata/0.1",
+  "tecniche": [
+    {
+      "id": "taglio-mezzaluna",
+      "nome": "Taglio a mezzaluna nel verso delle fibre",
+      "attrezzo": "Coltello da cuoco 18-21 cm o santoku, ben affilato",
+      "come": [
+        "Taglia via la punta e lascia la radice: tiene insieme gli strati.",
+        "Dividi la cipolla a metà passando per la radice e togli la buccia.",
+        "Appoggia la metà sul lato piatto.",
+        "Affetta dalla radice alla punta, 3-4 mm, con un movimento in avanti e verso il basso."
+      ],
+      "perche": "Nel verso delle fibre le fette tengono la forma nelle cotture lunghe. Una lama affilata schiaccia meno le cellule, quindi lacrimi meno.",
+      "errori": ["Lama seghettata o poco affilata", "Fette di spessore diverso, che cuociono in modo non uniforme"]
+    },
+    {
+      "id": "caramellizzazione",
+      "nome": "Caramellizzazione lenta",
+      "attrezzo": "Padella larga, meglio in acciaio o ghisa",
+      "come": [
+        "Fuoco basso e costante.",
+        "Mescola ogni 5 minuti e gratta il fondo.",
+        "Se attacca, aggiungi un goccio d'acqua invece di alzare il fuoco."
+      ],
+      "perche": "Gli zuccheri della cipolla si trasformano solo con il tempo: a fuoco alto bruciano prima di caramellizzare.",
+      "errori": ["Alzare la fiamma per fare prima", "Padella troppo piccola: le cipolle cuociono a vapore"]
+    },
+    {
+      "id": "deglassare",
+      "nome": "Sfumare e staccare il fondo",
+      "attrezzo": "Cucchiaio di legno o spatola",
+      "come": [
+        "Versa il liquido nella padella calda.",
+        "Gratta subito il fondo: lì c'è il sapore.",
+        "Lascia evaporare finché non resta più liquido sul fondo."
+      ],
+      "perche": "Il fondo scuro si scioglie nel liquido e torna sulle cipolle; l'acidità bilancia il dolce.",
+      "errori": ["Versare il liquido a padella fredda"]
+    },
+    {
+      "id": "arrosto-alto",
+      "nome": "Arrostire ad alta temperatura",
+      "attrezzo": "Teglia in alluminio, forno statico",
+      "come": [
+        "Disponi tutto in un solo strato, senza sovrapporre.",
+        "Non usare carta forno: il fondo deve caramellare a contatto con la teglia.",
+        "Inforna solo a forno ben caldo."
+      ],
+      "perche": "Il calore forte spacca le bucce e concentra i succhi, che si caramellano sul fondo.",
+      "errori": ["Teglia troppo piena: i pomodorini lessano invece di arrostire"]
+    },
+    {
+      "id": "preriscaldare",
+      "nome": "Preriscaldare il forno",
+      "attrezzo": "Forno",
+      "come": [
+        "Accendi il forno almeno 15 minuti prima.",
+        "Inforna quando la spia si spegne o il forno segnala che è a temperatura."
+      ],
+      "perche": "Infornando a forno freddo i tempi della ricetta non valgono più.",
+      "errori": ["Aprire lo sportello per controllare durante il riscaldamento"]
+    }
+  ]
+}

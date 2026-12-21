@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cucina guidata</title>
+<meta name="claude:search" content="App di cucina guidata: si scelgono le ricette, l'app crea un piano con i passaggi di più piatti in parallelo, la lista della spesa e una guida passo passo con timer e indicazioni sulla tecnica. Ricorda un ricettario interattivo con timer da cucina e diagramma dei tempi.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141215);--ink:light-dark(#1d1a1e,#f2eef0);--mute:light-dark(#6b6470,#a69fab);--sur:light-dark(#f4f1f4,#211d23);--line:light-dark(#e2dce3,#3a333d);--band:#2a1630;--acc:#e8452c;--sun:#f4b63f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Outfit,system-ui,sans-serif;line-height:1.1;margin:.2em 0 .4em}
+h1{font-size:clamp(30px,6vw,44px)}h2{font-size:22px;margin-top:1.4em}h2.sm{font-size:18px}
+a{color:inherit}button,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--sur);padding:0 16px;cursor:pointer}
+button:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}.big{min-height:60px;font-size:19px;width:100%;margin-top:12px}.sm{min-height:36px;font-size:14px}
+.link{background:none;border:0;text-decoration:underline;padding:0 4px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+.warn{background:light-dark(#fff1e6,#3a2316);border-left:4px solid var(--acc);padding:10px 14px;border-radius:6px}.okm{color:light-dark(#1f7a3a,#7fd69a)}
+.hid{display:none}.lead{color:var(--mute);max-width:65ch}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<style>
+.top{background:var(--band);color:#fff;position:sticky;top:0;z-index:5}
+.top .in{max-width:900px;margin:auto;padding:10px 16px 0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}
+.brand{font:700 20px Outfit,sans-serif;display:flex;align-items:center;gap:8px;margin-right:auto}
+.brand svg{width:26px;height:26px}
+#tabs{display:flex;overflow-x:auto;width:100%;gap:2px}
+#tabs a{flex:none;text-decoration:none;padding:10px 11px;font-size:15px;border-radius:10px 10px 0 0;color:#e6d9ea;font-weight:500}
+#tabs a.on{background:var(--bg);color:var(--ink)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--sun);vertical-align:middle}
+main{max-width:900px;margin:auto;padding:16px 16px 80px}
+</style>
+<header class="top"><div class="in">
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="18" r="11" fill="#e8452c"/><path d="M16 7c0-3 2-5 5-5-1 3-2 4-5 5z" fill="#7bc47f"/><path d="M16 12v6l4 3" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>Cucina guidata</div>
+  <nav id="tabs" aria-label="Sezioni"></nav>
+</div></header>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.card{border:1px solid var(--line);border-top:6px solid var(--c);border-radius:14px;padding:16px;background:var(--bg)}
+.card header{display:flex;justify-content:space-between;gap:12px;align-items:start;flex-wrap:wrap}.card h2{margin:0;font-size:24px}
+.meta{color:var(--mute);font-size:14px}
+.tog{display:inline-flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}.tog input{width:22px;height:22px;accent-color:var(--acc);flex:none}
+.por{display:flex;align-items:center;gap:10px}.por button{width:44px;padding:0;font-size:20px}.por b{min-width:2ch;text-align:center;font-size:18px}
+details{margin-top:10px}summary{cursor:pointer;min-height:36px;display:flex;align-items:center;font-weight:600}
+.b{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;margin-left:4px;vertical-align:middle;white-space:nowrap}
+.b.att{background:light-dark(#ffe3dc,#4a2018)}.b.pas{background:light-dark(#e6eefc,#1d2a44)}.b.ant{background:light-dark(#fff2cc,#3d3214)}
+.imp{margin-top:28px;border-top:1px solid var(--line);padding-top:8px}
+textarea{width:100%;font:13px/1.4 ui-monospace,Menlo,monospace;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--sur);margin:8px 0}
+</style>
+
+<style>
+.opts{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center}
+input[type=time],input[type=date]{font-size:16px;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--sur)}
+.kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.kpi div{background:var(--sur);border-radius:12px;padding:12px}.kpi b{display:block;font:600 clamp(20px,5vw,30px) Outfit,sans-serif}.kpi span{font-size:13px;color:var(--mute)}
+.tl{display:grid;gap:6px;margin-top:8px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px;align-items:center}
+.lab{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track{position:relative;height:30px;background:var(--sur);border-radius:6px}
+.bar{position:absolute;top:3px;bottom:3px;border-radius:4px;background:var(--c,var(--acc))}
+.bar.pas{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--c) 55%,transparent) 0 6px,color-mix(in srgb,var(--c) 30%,transparent) 6px 12px)}
+.axis .track{background:none;height:20px}.tick{position:absolute;font-size:12px;color:var(--mute);transform:translateX(-50%);white-space:nowrap}.tick:first-child{transform:none}
+.legend{font-size:13px;color:var(--mute);display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap}
+.sw{display:inline-block;width:22px;height:12px;border-radius:3px;background:var(--ink)}.sw.pas{background:repeating-linear-gradient(135deg,var(--mute) 0 4px,transparent 4px 8px)}
+.ant{list-style:none;padding:0}.ant li{border-bottom:1px solid var(--line)}
+.seq{list-style:none;padding:0;margin:0}.seq li{display:grid;grid-template-columns:3.4em minmax(0,1fr);gap:10px;padding:8px 0 8px 10px;border-left:4px solid var(--c);margin-bottom:4px}
+.seq time{font-weight:600;font-variant-numeric:tabular-nums}
+.cta{margin-top:20px}
+.big-line{font-size:19px;font-weight:500;max-width:60ch}
+.imp-l{list-style:none;padding:0;display:grid;gap:12px}.imp-l li{background:var(--sur);border-radius:12px;padding:12px 14px}
+.imp-l p{margin:6px 0 0}.ih{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.ih span{color:var(--mute);font-size:14px}
+.occ{height:8px;background:var(--line);border-radius:4px;margin-top:6px;overflow:hidden}.occ i{display:block;height:100%;background:var(--band)}
+:root[data-theme=dark] .occ i{background:var(--sun)}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .occ i{background:var(--sun)}}
+.vtl{display:flex;gap:4px 18px;flex-wrap:wrap;margin-top:16px}
+.quando{list-style:none;padding:0}.quando li{display:grid;grid-template-columns:7.2em minmax(0,1fr);gap:10px;padding:8px 0 8px 10px;border-left:4px solid var(--c);margin-bottom:4px}
+.quando time{font-weight:600;font-variant-numeric:tabular-nums}.quando small{display:block;color:var(--mute);font-size:13px}
+.when{display:inline-flex;gap:8px;flex-wrap:wrap}
+.att{list-style:none;padding:0;margin:8px 0}.att li{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding:2px 0}
+.miss{color:var(--acc);font-weight:600}
+.seq time small{display:block;font-weight:400;font-size:12px;color:var(--mute)}
+</style>
+
+<style>
+.spesa{list-style:none;padding:0}.spesa li{display:flex;justify-content:space-between;gap:12px;align-items:center;border-bottom:1px solid var(--line)}
+.spesa small{display:block;color:var(--mute);font-size:13px}.spesa em{font-style:normal;font-weight:600;white-space:nowrap}
+.spesa li.ok b,.spesa li.ok em{text-decoration:line-through;color:var(--mute)}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}
+pre{background:var(--sur);padding:12px;border-radius:10px;font-size:12.5px}
+</style>
+
+<style>
+.bar-top{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--mute)}
+.toast{display:flex;justify-content:space-between;gap:12px;align-items:center;background:var(--sun);color:#1d1a1e;border-left:8px solid var(--c);padding:8px 8px 8px 14px;border-radius:10px;margin:8px 0;font-size:17px}
+.toast button{background:#fff;color:#1d1a1e;flex:none}
+.timers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;margin:10px 0}
+.timer{background:var(--sur);border-radius:14px;padding:12px;border-left:6px solid var(--c);display:grid;gap:6px}
+.timer small{display:block;color:var(--mute);font-size:13px}.timer strong{font:600 34px Outfit,sans-serif;font-variant-numeric:tabular-nums}
+.pb{height:6px;background:var(--line);border-radius:3px;overflow:hidden}.pb i{display:block;height:100%;background:var(--c)}
+.tb{display:flex;gap:8px}.tb button{flex:1}
+.now{background:color-mix(in srgb,var(--c,var(--band)) 10%,var(--bg));border:2px solid var(--c,var(--band));border-radius:18px;padding:18px;margin:12px 0}
+.now h2{font-size:clamp(28px,7vw,40px);margin:.1em 0 .3em}.now .txt{font-size:20px;line-height:1.45}
+.who{margin:0;font-weight:600;color:var(--c,var(--mute));text-transform:none}
+.now.wait{--c:var(--mute)}.now.done{--c:#2b8a3e;text-align:center}
+.ing{font-size:18px;padding-left:1.2em}.ing small{color:var(--mute)}
+.stati{list-style:none;padding:0}.stati li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px;padding:8px 0 8px 10px;border-left:4px solid var(--c);border-bottom:1px solid var(--line)}
+.stati small{display:block;color:var(--mute);font-size:13px}.sb{display:flex;gap:4px}.sb button{padding:0 10px;font-size:14px}.sb button[disabled]{background:var(--ink);color:var(--bg);border-color:var(--ink);cursor:default}
+.tec{background:var(--bg);border-radius:12px;padding:4px 14px 10px;border:1px solid var(--line)}
+</style>
+<main id="main" aria-live="polite"><p class="lead">Carico le ricette…</p></main>
+
+<script src="plan.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

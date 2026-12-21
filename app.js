@@ -1,0 +1,561 @@
+{
+const FILE = ['ricette/cipolle-caramellate.json', 'ricette/droga-rossa.json'];
+const COLORI = ['#c47a0c', '#d63a2a', '#2f6db3', '#7a4cc2', '#2b8a3e', '#b0306a'];
+const CHIAVE = 'cucina-poc-v1';
+const VISTE = ['ricette', 'piano', 'spesa', 'cucina', 'standard'];
+const H = window.claude?.hot;
+// Attrezzatura: id usato nelle ricette, nome, quantità predefinita.
+const ATTREZZI = [
+  ['forno', 'Forni', 1, 'forno'], ['fornello', 'Fuochi del piano cottura', 4, 'fuoco'], ['microonde', 'Microonde', 1, 'microonde'],
+  ['friggitrice', 'Friggitrici ad aria', 0, 'friggitrice ad aria'], ['bimby', 'Bimby o robot da cucina', 0, 'Bimby o robot da cucina'], ['cuociriso', 'Cuociriso', 0, 'cuociriso'],
+  ['roner', 'Roner (cottura sottovuoto)', 0, 'roner'], ['pentola-pressione', 'Pentole a pressione', 0, 'pentola a pressione'],
+  ['planetaria', 'Planetarie', 0, 'planetaria'], ['minipimer', 'Minipimer', 1, 'minipimer']
+];
+const NOME_ATT = Object.fromEntries(ATTREZZI.map(([id, , , uno]) => [id, uno]));
+
+let LIB = { base: [], tecniche: {} };
+let S = null;            // stato salvato (solo su questo dispositivo)
+let avvisi = [];         // messaggi della sessione di cucina
+let wl = null, wlStato = 'spento', ac = null, chiaveAdesso = '';
+const aperti = {}; // pannelli <details> aperti, da mantenere tra un aggiornamento e l'altro
+
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ora = ms => new Date(ms).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+const durata = s => { s = Math.max(0, Math.round(s / 60)); const h = Math.floor(s / 60), m = s % 60; return h ? `${h} h${m ? ' ' + m + ' min' : ''}` : `${m} min`; };
+const conta = s => { s = Math.max(0, Math.ceil(s)); if (s >= 86400) return `${Math.floor(s / 86400)} g ${Math.floor(s % 86400 / 3600)} h`; const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+const oggiISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+// "" se è oggi, altrimenti "domani" o "mer 23 dic"
+const giorno = ms => {
+  const d = new Date(ms), o = new Date(); o.setHours(0, 0, 0, 0);
+  const diff = Math.round((new Date(d).setHours(0, 0, 0, 0) - o) / 86400000);
+  return diff === 0 ? '' : diff === 1 ? 'domani' : d.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' });
+};
+const quando = ms => (giorno(ms) ? giorno(ms) + ' ' : '') + 'alle ' + ora(ms);
+const qta = (q, u) => { const n = q >= 100 ? Math.round(q / 5) * 5 : q >= 10 ? Math.round(q) : Math.round(q * 10) / 10; return `${String(n).replace('.', ',')} ${esc(u)}`; };
+
+function vuoto() { return { v: 1, sel: {}, anticipo: {}, modo: 'ora', target: '20:00', targetData: '', attrezzi: {}, sessione: null, importate: [], spesaOk: {}, init: false }; }
+function salva() { try { localStorage.setItem(CHIAVE, JSON.stringify(S)); } catch (e) { } }
+function carica() { try { const d = JSON.parse(localStorage.getItem(CHIAVE)); if (d && d.v === 1) return d; } catch (e) { } return vuoto(); }
+
+const ricette = () => [...LIB.base, ...(S.importate || [])];
+const ricetta = id => ricette().find(r => r.id === id);
+const colore = id => COLORI[Math.max(0, ricette().findIndex(r => r.id === id)) % COLORI.length];
+const scelte = () => ricette().filter(r => S.sel[r.id]).map(r => ({ r, porzioni: S.sel[r.id] }));
+const ing = (r, id) => r.ingredienti.find(i => i.id === id);
+
+// ---------- validazione dello standard ----------
+function valida(r) {
+  const err = [];
+  if (!r || typeof r !== 'object') return ['Non è un oggetto JSON.'];
+  if (!/^ricetta-guidata\/0\./.test(r.standard || '')) err.push('Manca "standard": "ricetta-guidata/0.1".');
+  for (const c of ['id', 'titolo']) if (typeof r[c] !== 'string' || !r[c]) err.push(`Manca il campo "${c}".`);
+  if (typeof r.porzioni !== 'number' || !(r.porzioni > 0)) err.push('"porzioni" deve essere un numero maggiore di zero.');
+  if (!Array.isArray(r.ingredienti)) err.push('Manca l\'elenco "ingredienti".');
+  if (!Array.isArray(r.passaggi) || !r.passaggi.length) { err.push('Manca l\'elenco "passaggi".'); return err; }
+  const ids = new Set(r.passaggi.map(p => p.id));
+  const ingIds = new Set((r.ingredienti || []).map(i => i.id));
+  for (const p of r.passaggi) {
+    const n = `Passaggio "${p.id || '?'}"`;
+    if (!p.id || !p.titolo) err.push(`${n}: servono "id" e "titolo".`);
+    if (!['attivo', 'passivo'].includes(p.tipo)) err.push(`${n}: "tipo" deve essere "attivo" o "passivo".`);
+    if (typeof p.durata !== 'number' || !(p.durata > 0)) err.push(`${n}: "durata" in secondi è obbligatoria.`);
+    for (const d of p.dopo || []) if (!ids.has(d)) err.push(`${n}: dipende da "${d}", che non esiste.`);
+    for (const i of p.ingredienti || []) if (!ingIds.has(i)) err.push(`${n}: usa l'ingrediente "${i}", che non è nell'elenco.`);
+    if (p.risorsa && !NOME_ATT[p.risorsa]) err.push(`${n}: la risorsa "${p.risorsa}" non è tra gli attrezzi previsti (${Object.keys(NOME_ATT).join(', ')}).`);
+    if (p.attrezzi && !Array.isArray(p.attrezzi)) err.push(`${n}: "attrezzi" deve essere un elenco.`);
+    for (const a of Array.isArray(p.attrezzi) ? p.attrezzi : []) if (!NOME_ATT[a]) err.push(`${n}: l'attrezzo "${a}" non è tra quelli previsti.`);
+  }
+  return err;
+}
+
+// ---------- attrezzatura ----------
+function applicaAttrezzi() {
+  S.attrezzi ||= {};
+  for (const [id, , def] of ATTREZZI) if (typeof S.attrezzi[id] !== 'number') S.attrezzi[id] = def;
+  Object.assign(Plan.CAP, S.attrezzi);
+}
+const serveA = r => [...new Set(r.passaggi.flatMap(p => [p.risorsa, ...(Array.isArray(p.attrezzi) ? p.attrezzi : [])]).filter(a => a && NOME_ATT[a]))];
+// { attrezzo: [titoli delle ricette che lo usano] } per gli attrezzi che non hai
+function mancanti(sel) {
+  const m = {};
+  for (const { r } of sel) for (const a of serveA(r)) if (!S.attrezzi[a]) (m[a] ||= []).push(r.titolo);
+  return m;
+}
+
+// ---------- piano ----------
+function pianoPer(sel, esclusi) {
+  const lista = Plan.passi(sel, esclusi);
+  const out = Plan.giustoInTempo(lista, Plan.allinea(lista, Plan.migliore(lista, { t0: 0 })));
+  return { lista, out, M: Math.max(0, ...Object.values(out).map(o => o.e)) };
+}
+// Esegue fn con un'attrezzatura diversa, poi rimette quella vera.
+function conCap(over, fn) {
+  const old = { ...Plan.CAP }; Object.assign(Plan.CAP, over);
+  try { return fn(); } finally { for (const k of Object.keys(Plan.CAP)) delete Plan.CAP[k]; Object.assign(Plan.CAP, old); }
+}
+// Per ogni attrezzo: le "corsie" (forno 1, forno 2...) con i blocchi di utilizzo.
+// Passaggi consecutivi della stessa ricetta sullo stesso attrezzo diventano un blocco solo
+// (es. il forno resta acceso tra preriscaldamento e cottura).
+function corsie(lista, out) {
+  const per = {};
+  const metti = (l, x, s, e) => {
+    const b = l.blocchi[l.blocchi.length - 1];
+    if (b && b.rid === x.r.id && s - b.e <= 1200) { b.e = Math.max(b.e, e); b.passi.push(x.p.titolo); b.temp ||= x.p.temperatura || null; }
+    else l.blocchi.push({ s, e, rid: x.r.id, passi: [x.p.titolo], temp: x.p.temperatura || null, tipo: x.tipo });
+    l.fine = Math.max(l.fine, e);
+  };
+  const ord = lista.slice().sort((a, b) => out[a.k].s - out[b.k].s);
+  for (const x of ord) {
+    const o = out[x.k];
+    if (x.res) {
+      const ls = per[x.res] ||= [];
+      let l = ls.find(c => c.fine <= o.s + 0.5 && c.blocchi[c.blocchi.length - 1].rid === x.r.id) || ls.find(c => c.fine <= o.s + 0.5);
+      if (!l) { l = { fine: -Infinity, blocchi: [] }; ls.push(l); }
+      metti(l, x, o.s, o.e);
+    }
+    for (const a of Array.isArray(x.p.attrezzi) ? x.p.attrezzi : []) if (NOME_ATT[a]) metti((per[a] ||= [{ fine: -Infinity, blocchi: [], mano: true }])[0], x, o.s, o.e);
+  }
+  return per;
+}
+const unione = iv => { let t = 0, fine = -Infinity; for (const [a, b] of iv.slice().sort((x, y) => x[0] - y[0])) { if (b > fine) { t += b - Math.max(a, fine); fine = b; } } return t; };
+// Cosa cambierebbe con un attrezzo in più o in meno, e con un aiuto in cucina.
+function impatto(P) {
+  const C = corsie(P.lista, P.out), righe = [];
+  const prova = over => conCap(over, () => pianoPer(P.sel, P.esclusi).M) - P.M;
+  for (const [a, ls] of Object.entries(C)) {
+    const occ = unione(ls.flatMap(l => l.blocchi.map(b => [b.s, b.e])));
+    if (ls[0].mano) { righe.push({ a, mano: true, occ, hai: S.attrezzi[a] || 0 }); continue; }
+    const hai = S.attrezzi[a] || 0, picco = ls.length;
+    const piu = prova({ [a]: Math.max(1, hai) + 1 });
+    const meno = hai > 1 && picco >= hai ? prova({ [a]: hai - 1 }) : null;
+    righe.push({ a, hai, picco, occ, piu, meno });
+  }
+  const maniOcc = unione(P.lista.map(x => [P.out[x.k].cs, P.out[x.k].ce]).filter(([a, b]) => b > a));
+  const aiuto = prova({ mani: 2 });
+  return { C, righe, aiuto, maniOcc };
+}
+
+function calcolaPiano() {
+  const sel = scelte();
+  const esclusi = new Set(Object.keys(S.anticipo).filter(k => S.anticipo[k]));
+  const { lista, out, M } = pianoPer(sel, esclusi);
+  const mani = lista.reduce((a, x) => a + (out[x.k].ce - out[x.k].cs), 0);
+  let inizio = Date.now(), avviso = '';
+  if (S.modo === 'target') {
+    const [h, m] = (S.target || '20:00').split(':').map(Number);
+    const [y, mo, dd] = (S.targetData || oggiISO()).split('-').map(Number);
+    const t = new Date(y, mo - 1, dd, h, m, 0, 0);
+    inizio = t.getTime() - M * 1000;
+    if (inizio < Date.now()) { avviso = `Per essere pronto ${quando(t.getTime())} avresti dovuto iniziare ${quando(inizio)}. Se inizi adesso sei pronto ${quando(Date.now() + M * 1000)}.`; inizio = Date.now(); }
+  }
+  return { sel, lista, out, M, mani, inizio, avviso, esclusi, manca: mancanti(sel) };
+}
+
+// ---------- sessione di cucina ----------
+function sessioneLista() {
+  const ses = S.sessione;
+  const sel = ses.ricette.map(x => ({ r: ricetta(x.id), porzioni: x.porzioni })).filter(x => x.r);
+  return Plan.passi(sel, new Set(ses.anticipati));
+}
+function ripianifica() {
+  const ses = S.sessione, now = Date.now() / 1000;
+  const lista = sessioneLista(), fissi = {}, minimo = {}, daFare = [];
+  for (const x of lista) {
+    const st = ses.passi[x.k] ||= { stato: 'da fare', ps: Date.now() };
+    if (st.stato === 'fatto') fissi[x.k] = { s: st.fine / 1000, e: st.fine / 1000, cuoco: null, res: null };
+    else if (st.stato === 'in corso' && x.tipo === 'passivo') fissi[x.k] = { s: st.inizio / 1000, e: st.scade / 1000, cuoco: null, res: x.res };
+    else if (st.stato === 'in corso') { const e = Math.max(now + 30, st.inizio / 1000 + x.dur); fissi[x.k] = { s: st.inizio / 1000, e, cuoco: [now, e], res: x.res }; }
+    else daFare.push(x);
+  }
+  // Regola: un passaggio parte appena è possibile. Fanno eccezione i passaggi che vanno da soli
+  // e non dipendono da nulla (es. accendere il forno): partono all'ora prevista, così il forno
+  // non resta acceso a vuoto.
+  // Eccezione: se un passaggio che va da solo è l'unica cosa che blocca il successivo
+  // (es. hai già condito i pomodorini ma il forno non è acceso), parte subito.
+  const succ = {};
+  lista.forEach(y => y.dopo.forEach(d => (succ[d] ||= []).push(y)));
+  const fatto = k => !ses.passi[k] || ses.passi[k].stato === 'fatto' || ses.anticipati.includes(k);
+  for (const x of daFare) {
+    const blocca = (succ[x.k] || []).some(y => y.dopo.length > 1 && y.dopo.every(d => d === x.k || fatto(d)));
+    minimo[x.k] = x.tipo === 'attivo' || x.dopo.length || blocca ? ses.inizio / 1000 : ses.passi[x.k].ps / 1000;
+  }
+  const out = Plan.pianifica(daFare, { t0: now, fissi, minimo });
+  return { lista, out, fissi, daFare };
+}
+// Cambio manuale dello stato di un passaggio.
+function cambiaStato(k, v) {
+  const ses = S.sessione, st = ses.passi[k], lista = sessioneLista(), x = lista.find(y => y.k === k);
+  if (!x || !st) return;
+  const now = Date.now();
+  if (v === 'da fare') { st.stato = 'da fare'; delete st.inizio; delete st.scade; delete st.fine; st.cf = []; }
+  else if (v === 'in corso') {
+    // con le mani puoi fare una cosa sola: l'eventuale passaggio attivo in corso torna da fare
+    if (x.tipo === 'attivo') for (const y of lista) if (y.tipo === 'attivo' && y.k !== k && ses.passi[y.k].stato === 'in corso') { ses.passi[y.k].stato = 'da fare'; delete ses.passi[y.k].inizio; }
+    st.stato = 'in corso'; st.inizio = now; delete st.fine; st.cf = [];
+    if (x.tipo === 'passivo') st.scade = now + x.dur * 1000; else delete st.scade;
+  } else { st.stato = 'fatto'; st.fine = now; }
+  salva(); vCucina();
+}
+function avviaSessione(P) {
+  const passi = {};
+  for (const x of P.lista) passi[x.k] = { stato: 'da fare', ps: P.inizio + P.out[x.k].s * 1000, pe: P.inizio + P.out[x.k].e * 1000 };
+  S.sessione = { avviata: Date.now(), inizio: P.inizio, fine: P.inizio + P.M * 1000, ricette: P.sel.map(x => ({ id: x.r.id, porzioni: x.porzioni })), anticipati: [...P.esclusi], passi };
+  avvisi = []; salva();
+  sbloccaAudio();
+  location.hash = 'cucina'; mostra();
+}
+
+// ---------- suono, vibrazione, schermo acceso ----------
+function sbloccaAudio() { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { } }
+function suona(n = 3, f = 880) {
+  try {
+    if (!ac) return;
+    for (let i = 0; i < n; i++) {
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * 0.35;
+      o.frequency.value = f; o.connect(g); g.connect(ac.destination);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+      o.start(t); o.stop(t + 0.3);
+    }
+  } catch (e) { }
+  try { navigator.vibrate?.(n > 1 ? [300, 150, 300] : 150); } catch (e) { }
+}
+async function schermo(acceso) {
+  if (acceso && !wl) {
+    if (!('wakeLock' in navigator)) { wlStato = 'non disponibile'; return; }
+    try { wl = await navigator.wakeLock.request('screen'); wlStato = 'acceso'; wl.addEventListener('release', () => { wl = null; if (wlStato === 'acceso') wlStato = 'spento'; aggiornaStatoSchermo(); }); }
+    catch (e) { wlStato = 'non disponibile'; }
+  } else if (!acceso && wl) { wlStato = 'spento'; try { await wl.release(); } catch (e) { } wl = null; }
+  aggiornaStatoSchermo();
+}
+function aggiornaStatoSchermo() {
+  const el = $('#wl'); if (!el) return;
+  el.textContent = { acceso: 'Schermo sempre acceso', spento: 'Lo schermo può spegnersi', 'non disponibile': 'Schermo sempre acceso non disponibile qui' }[wlStato];
+}
+
+// ---------- viste ----------
+function nav() {
+  const v = vista();
+  $('#tabs').innerHTML = VISTE.map(x => `<a href="#${x}" class="${x === v ? 'on' : ''}">${{ ricette: 'Ricette', piano: 'Piano', spesa: 'Spesa', cucina: 'Cucina', standard: 'Standard' }[x]}${x === 'cucina' && S.sessione ? ' <i class="dot"></i>' : ''}</a>`).join('');
+}
+function vista() { const h = location.hash.slice(1); return VISTE.includes(h) ? h : (S.sessione ? 'cucina' : 'ricette'); }
+function mostra() {
+  nav();
+  const v = vista();
+  if (v !== 'cucina') schermo(false);
+  chiaveAdesso = '';
+  ({ ricette: vRicette, piano: vPiano, spesa: vSpesa, cucina: vCucina, standard: vStandard })[v]();
+}
+
+function badge(p) { return p.tipo === 'attivo' ? '<span class="b att">mani occupate</span>' : '<span class="b pas">va da solo</span>'; }
+
+function vRicette() {
+  const tot = r => { const l = Plan.passi([{ r }]); const o = Plan.pianifica(l, { t0: 0 }); return Math.max(0, ...Object.values(o).map(q => q.e)); };
+  $('#main').innerHTML = `
+  <h1>Ricette</h1>
+  <p class="lead">Scegli cosa cucinare e per quante persone. Il piano mette in fila i passaggi di tutte le ricette scelte.</p>
+  <div class="grid">${ricette().map(r => `
+    <article class="card" style="--c:${colore(r.id)}">
+      <header><h2>${esc(r.titolo)}</h2><label class="tog"><input type="checkbox" data-sel="${esc(r.id)}" ${S.sel[r.id] ? 'checked' : ''}> Nel menu</label></header>
+      <p>${esc(r.descrizione || '')}</p>
+      <p class="meta">${durata(tot(r))} · ${r.passaggi.length} passaggi${(r.tag || []).map(t => ' · ' + esc(t)).join('')}</p>
+      ${serveA(r).length ? `<p class="meta">Usa: ${serveA(r).map(a => S.attrezzi[a] ? esc(NOME_ATT[a]) : `<span class="miss">${esc(NOME_ATT[a])} (non ce l'hai)</span>`).join(', ')}</p>` : ''}
+      <div class="por"><span>Porzioni</span><button data-por="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${S.sel[r.id] || r.porzioni}</b><button data-por="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div>
+      <details><summary>Passaggi</summary><ol>${r.passaggi.map(p => `<li>${esc(p.titolo)} · ${durata(p.durata)} ${badge(p)}${p.anticipabile ? ' <span class="b ant">anticipabile</span>' : ''}</li>`).join('')}</ol></details>
+      ${S.importate.some(x => x.id === r.id) ? `<button class="link" data-rim="${esc(r.id)}">Rimuovi questa ricetta</button>` : ''}
+    </article>`).join('')}
+  </div>
+  <details class="imp"><summary>Importa una ricetta nel formato standard</summary>
+    <p>Incolla il JSON di una ricetta (o un elenco di ricette) scritto nel formato <a href="#standard">ricetta-guidata/0.1</a>. Resta salvata solo su questo dispositivo.</p>
+    <textarea id="impTxt" rows="8" spellcheck="false" placeholder='{"standard": "ricetta-guidata/0.1", "id": "...", ...}'></textarea>
+    <button class="pri" id="impBtn">Importa</button><div id="impMsg" role="status"></div>
+  </details>`;
+}
+
+function vPiano() {
+  const P = calcolaPiano();
+  if (!P.sel.length) { $('#main').innerHTML = '<h1>Piano</h1><p class="lead">Scegli almeno una ricetta nella scheda <a href="#ricette">Ricette</a>.</p>'; return; }
+  const ant = P.sel.flatMap(({ r }) => r.passaggi.filter(p => p.anticipabile).map(p => ({ r, p, k: r.id + ':' + p.id })));
+  const righe = P.lista.map(x => ({ x, o: P.out[x.k] })).sort((a, b) => a.o.s - b.o.s);
+  const M = P.M || 1, pc = v => (v / M * 100).toFixed(2) + '%';
+  const passo = Math.max(300, Math.ceil(M / 4 / 300) * 300);
+  const tacche = []; for (let t = 0; t <= M; t += passo) tacche.push(t);
+  const I = impatto(P);
+  const Maiusc = t => t.charAt(0).toUpperCase() + t.slice(1);
+  const nomeCorsia = (a, i, n) => Maiusc(NOME_ATT[a]) + (n > 1 ? ' ' + (i + 1) : '');
+  const blocchiBar = (a, l) => l.blocchi.map(b => `<span class="bar ${b.tipo === 'passivo' ? 'pas' : ''}" style="left:${pc(b.s)};width:${pc(Math.max(b.e - b.s, M / 200))};--c:${colore(b.rid)}" title="${esc(ricetta(b.rid)?.titolo)}: ${esc(b.passi.join(', '))} (${durata(b.e - b.s)})"></span>`).join('');
+  // frase principale: cosa ti farebbe finire prima
+  const cand = [...I.righe.filter(r => !r.mano).map(r => ({ nome: r.a === 'fornello' ? 'il numero di fuochi' : 'il ' + NOME_ATT[r.a], d: r.piu, cosa: r.hai ? `con un ${NOME_ATT[r.a]} in più` : `con un secondo ${NOME_ATT[r.a]}` })), { nome: 'le tue mani', d: I.aiuto, cosa: 'con una persona che ti aiuta' }].sort((a, b) => a.d - b.d);
+  const collo = cand[0] && cand[0].d <= -60 ? cand[0] : null;
+  const rigaAtt = r => {
+    const n = (ATTREZZI.find(x => x[0] === r.a)?.[1] || NOME_ATT[r.a]).replace(/ \(.*\)/, ''), perc = Math.round(r.occ / M * 100);
+    const note = [];
+    if (r.mano) note.push(r.hai ? `Ti serve per ${durata(r.occ)} durante i passaggi a mano.` : `<span class="miss">Non ce l'hai.</span> Ti serve per ${durata(r.occ)}.`);
+    else {
+      note.push(r.hai ? `Ne hai ${r.hai}, ne usi fino a ${r.picco} insieme.` : `<span class="miss">Non ce l'hai:</span> il piano ne conta uno.`);
+      if (r.hai > r.picco) note.push(`Te ne avanza${r.hai - r.picco > 1 ? 'no' : ''} ${r.hai - r.picco}.`);
+      note.push(r.piu <= -60 ? `<b>Con uno in più: pronto ${durata(-r.piu)} prima.</b>` : 'Uno in più non cambia nulla.');
+      if (r.meno != null) note.push(r.meno >= 60 ? `Con uno in meno: ${durata(r.meno)} in più.` : 'Anche con uno in meno finiresti alla stessa ora.');
+    }
+    return `<li><div class="ih"><b>${esc(n)}</b><span>occupato ${durata(r.occ)} su ${durata(M)}</span></div><div class="occ"><i style="width:${perc}%"></i></div><p>${note.join(' ')}</p></li>`;
+  };
+  const barra = (x, o, cuoco) => {
+    const s = cuoco ? o.cs : o.s, e = cuoco ? o.ce : o.e;
+    if (e - s < 1) return '';
+    return `<span class="bar ${x.tipo === 'passivo' && !cuoco ? 'pas' : ''}" style="left:${pc(s)};width:${pc(e - s)};--c:${colore(x.r.id)}" title="${esc(x.r.titolo)}: ${esc(x.p.titolo)} (${durata(e - s)})"></span>`;
+  };
+  $('#main').innerHTML = `
+  <h1>Pronto ${quando(P.inizio + P.M * 1000)}</h1>
+  <div class="opts">
+    <label class="tog"><input type="radio" name="modo" value="ora" ${S.modo === 'ora' ? 'checked' : ''}> Inizio adesso</label>
+    <label class="tog"><input type="radio" name="modo" value="target" ${S.modo === 'target' ? 'checked' : ''}> Voglio essere pronto il</label>
+    <span class="when"><input type="date" id="targetData" value="${esc(S.targetData || oggiISO())}" min="${oggiISO()}" ${S.modo === 'target' ? '' : 'disabled'} aria-label="Giorno in cui vuoi essere pronto">
+    <input type="time" id="target" value="${esc(S.target)}" ${S.modo === 'target' ? '' : 'disabled'} aria-label="Ora in cui vuoi essere pronto"></span>
+  </div>
+  ${P.avviso ? `<p class="warn">${esc(P.avviso)}</p>` : ''}
+  ${Object.keys(P.manca).length ? `<p class="warn">Per questo menu ti manca: ${Object.entries(P.manca).map(([a, rs]) => `<b>${esc(NOME_ATT[a])}</b> (${rs.map(esc).join(', ')})`).join('; ')}. Il piano lo conta come se ne avessi uno: aggiorna l'attrezzatura qui sotto se ce l'hai.</p>` : ''}
+  <details id="att" ${aperti.att ? 'open' : ''}><summary>La tua attrezzatura: ${ATTREZZI.filter(([id]) => S.attrezzi[id]).map(([id, n, , uno]) => S.attrezzi[id] === 1 ? `1 ${esc(uno)}` : `${S.attrezzi[id]} ${esc(n.replace(/ \(.*\)/, '').toLowerCase())}`).join(', ') || 'niente'}</summary>
+    <ul class="att">${ATTREZZI.map(([id, n]) => `<li><span>${esc(n)}</span><div class="por"><button data-att="${id}" data-d="-1" aria-label="Meno ${esc(n)}">−</button><b>${S.attrezzi[id]}</b><button data-att="${id}" data-d="1" aria-label="Più ${esc(n)}">+</button></div></li>`).join('')}</ul>
+    <p class="meta">Il piano non usa lo stesso attrezzo per più cose di quanti ne hai. Resta salvato su questo dispositivo.</p>
+  </details>
+  <div class="kpi">
+    <div><b>${ora(P.inizio)}</b><span>inizi${giorno(P.inizio) ? ' · ' + giorno(P.inizio) : ''}</span></div>
+    <div><b>${durata(P.M)}</b><span>dall'inizio alla fine</span></div>
+    <div><b>${durata(P.mani)}</b><span>con le mani occupate</span></div>
+  </div>
+  <h2>Cosa cambia con la tua attrezzatura</h2>
+  <p class="big-line">${collo ? `Ti ${collo.nome === 'le tue mani' || collo.nome === 'il numero di fuochi' ? (collo.nome === 'le tue mani' ? 'rallentano' : 'rallenta') : 'rallenta'} soprattutto ${esc(collo.nome)}: ${esc(collo.cosa)} saresti pronto ${durata(-collo.d)} prima.` : 'Nessun attrezzo in più ti farebbe finire prima: comandano i tempi di cottura.'}</p>
+  <ul class="imp-l">
+    <li><div class="ih"><b>Le tue mani</b><span>occupate ${durata(I.maniOcc)} su ${durata(M)}</span></div><div class="occ"><i style="width:${Math.round(I.maniOcc / M * 100)}%"></i></div><p>${I.aiuto <= -60 ? `<b>Con una persona che ti aiuta: pronto ${durata(-I.aiuto)} prima.</b>` : 'Un aiuto in cucina non ti farebbe finire prima.'}</p></li>
+    ${I.righe.map(rigaAtt).join('')}
+  </ul>
+  <div class="vtl" role="radiogroup" aria-label="Linea del tempo">
+    <label class="tog"><input type="radio" name="vtl" value="ricetta" ${S.vistaTl !== 'attrezzo' ? 'checked' : ''}> Per ricetta</label>
+    <label class="tog"><input type="radio" name="vtl" value="attrezzo" ${S.vistaTl === 'attrezzo' ? 'checked' : ''}> Per attrezzo</label>
+  </div>
+  <div class="tl" role="img" aria-label="Linea del tempo dei passaggi">
+    <div class="row"><span class="lab">Tu</span><div class="track">${righe.map(({ x, o }) => barra(x, o, true)).join('')}</div></div>
+    ${S.vistaTl === 'attrezzo'
+      ? Object.entries(I.C).flatMap(([a, ls]) => ls.map((l, i) => `<div class="row"><span class="lab">${esc(nomeCorsia(a, i, ls.length))}</span><div class="track">${blocchiBar(a, l)}</div></div>`)).join('')
+      : P.sel.map(({ r }) => `<div class="row"><span class="lab" style="color:${colore(r.id)}">${esc(r.titolo)}</span><div class="track">${righe.filter(y => y.x.r.id === r.id).map(({ x, o }) => barra(x, o, false)).join('')}</div></div>`).join('')}
+    <div class="row axis"><span class="lab"></span><div class="track">${tacche.map(t => `<span class="tick" style="left:${pc(t)}">${ora(P.inizio + t * 1000)}</span>`).join('')}</div></div>
+  </div>
+  <p class="legend"><span class="sw"></span> mani occupate <span class="sw pas"></span> va da solo${S.vistaTl === 'attrezzo' ? ' · il colore indica la ricetta' : ''}</p>
+  <h2>Quando serve ogni attrezzo</h2>
+  <ul class="quando">${Object.entries(I.C).flatMap(([a, ls]) => ls.flatMap((l, i) => l.blocchi.map(b => ({ a, i, n: ls.length, b })))).sort((x, y) => x.b.s - y.b.s).map(({ a, i, n, b }) => `<li style="--c:${colore(b.rid)}"><time>${ora(P.inizio + b.s * 1000)}–${ora(P.inizio + b.e * 1000)}</time><span><b>${esc(nomeCorsia(a, i, n))}</b> · ${durata(b.e - b.s)}${b.temp ? ' · ' + esc(b.temp) + ' °C' : ''}<small>${esc(ricetta(b.rid)?.titolo)}: ${esc(b.passi.join(', '))}</small></span></li>`).join('')}</ul>
+  ${ant.length ? `<h2>Si può fare prima</h2><ul class="ant">${ant.map(({ r, p, k }) => `<li><label class="tog"><input type="checkbox" data-ant="${esc(k)}" ${S.anticipo[k] ? 'checked' : ''}> <span><b>${esc(p.titolo)}</b> (${esc(r.titolo)}) · fino a ${esc(p.anticipabile.ore)} h prima, cioè da ${quando(P.inizio - (+p.anticipabile.ore || 0) * 3600000)}. ${esc(p.anticipabile.come || '')}</span></label></li>`).join('')}</ul>` : ''}
+  <h2>Cosa fai e quando${giorno(P.inizio) ? ' (' + giorno(P.inizio) + ')' : ''}</h2>
+  <ol class="seq">${righe.map(({ x, o }) => `<li style="--c:${colore(x.r.id)}"><time>${ora(P.inizio + o.s * 1000)}</time><span><b>${esc(x.p.titolo)}</b> · ${esc(x.r.titolo)} · ${durata(x.dur)} ${badge(x.p)}</span></li>`).join('')}</ol>
+  <div class="cta">${S.sessione ? '<p class="warn">C\'è già una cottura in corso: se ne avvii una nuova, quella attuale si chiude.</p>' : ''}
+  <button class="pri big" id="avvia">${P.inizio > Date.now() + 60000 ? `Prepara la sessione: si parte ${quando(P.inizio)}` : 'Inizia a cucinare'}</button></div>`;
+  $('#avvia').onclick = () => avviaSessione(calcolaPiano());
+}
+
+function vSpesa() {
+  const sel = scelte();
+  if (!sel.length) { $('#main').innerHTML = '<h1>Spesa</h1><p class="lead">Scegli almeno una ricetta nella scheda <a href="#ricette">Ricette</a>.</p>'; return; }
+  const voci = {};
+  for (const { r, porzioni } of sel) for (const i of r.ingredienti) {
+    const k = (i.nome + '|' + i.u).toLowerCase();
+    const v = voci[k] ||= { nome: i.nome, u: i.u, q: 0, reparto: i.reparto || 'Altro', ricette: [], opz: true, k };
+    v.q += i.q * porzioni / r.porzioni; v.ricette.push(r.titolo); v.opz = v.opz && !!i.opzionale;
+  }
+  const rep = {}; Object.values(voci).forEach(v => (rep[v.reparto] ||= []).push(v));
+  $('#main').innerHTML = `
+  <h1>Spesa</h1>
+  <p class="lead">Quantità già sommate per ${sel.map(x => esc(x.r.titolo) + ' (' + x.porzioni + ')').join(' e ')}. Spunta quello che hai già in casa.</p>
+  ${Object.entries(rep).map(([n, vs]) => `<h2>${esc(n)}</h2><ul class="spesa">${vs.map(v => `<li class="${S.spesaOk[v.k] ? 'ok' : ''}"><label class="tog"><input type="checkbox" data-sp="${esc(v.k)}" ${S.spesaOk[v.k] ? 'checked' : ''}><span><b>${esc(v.nome)}</b>${v.opz ? ' (facoltativo)' : ''}<small>${v.ricette.map(esc).join(', ')}</small></span></label><em>${qta(v.q, v.u)}</em></li>`).join('')}</ul>`).join('')}
+  <button class="pri" id="copia">Copia la lista da comprare</button> <span id="copMsg" role="status"></span>
+  <textarea id="copTxt" class="hid" readonly></textarea>`;
+  $('#copia').onclick = () => {
+    const txt = Object.values(voci).filter(v => !S.spesaOk[v.k]).map(v => `- ${v.nome}: ${qta(v.q, v.u)}`).join('\n') || 'Hai già tutto.';
+    copia(txt, '#copMsg', '#copTxt');
+  };
+}
+
+function copia(txt, msg, ta) {
+  const ok = () => { $(msg).textContent = 'Copiato.'; };
+  const ripiego = () => { const t = $(ta); t.value = txt; t.classList.remove('hid'); t.select(); $(msg).textContent = 'Seleziona e copia il testo qui sotto.'; };
+  try { navigator.clipboard.writeText(txt).then(ok, ripiego); } catch (e) { ripiego(); }
+}
+
+function vStandard() {
+  const campi = [
+    ['tipo', '"attivo" se hai le mani occupate, "passivo" se va da solo (forno, riposo, cottura lenta).'],
+    ['durata', 'Secondi. Per i passivi è il timer.'],
+    ['avvio, avvio_testo', 'Solo passivi: cosa fare per farlo partire e quanto ci vuole. Sotto il minuto non blocca il cuoco.'],
+    ['dopo', 'Passaggi che devono essere finiti prima. Da qui nasce il parallelo.'],
+    ['risorsa, temperatura', `L'attrezzo che il passaggio tiene occupato: ${ATTREZZI.map(([id]) => '"' + id + '"').join(', ')}. Il piano non lo usa per più cose di quanti ne hai.`],
+    ['attrezzi', 'Elenco di attrezzi che servono ma non restano occupati (es. ["minipimer"]): l\'app avvisa se non li hai.'],
+    ['tecnica', 'Rimando alla libreria delle tecniche: coltello, come si fa, perché, errori comuni.'],
+    ['controlli', 'Promemoria durante un passivo: "ogni" N secondi o "a" un certo secondo.'],
+    ['anticipabile', 'Quante ore prima si può fare e come conservarlo.'],
+    ['ingredienti', 'Gli id degli ingredienti usati: la guida mostra le quantità per le porzioni scelte.']
+  ];
+  $('#main').innerHTML = `
+  <h1>Lo standard ricetta-guidata/0.1</h1>
+  <p class="lead">Ogni ricetta è un file JSON. Il testo resta leggibile, ma ogni passaggio dice anche al programma se tiene occupate le mani, quanto dura, da cosa dipende e quale tecnica usa.</p>
+  <table class="stack"><thead><tr><th>Campo del passaggio</th><th>A cosa serve</th></tr></thead><tbody>${campi.map(([a, b]) => `<tr><td><code>${a}</code></td><td>${b}</td></tr>`).join('')}</tbody></table>
+  <h2>Le ricette in formato standard</h2>
+  ${ricette().map((r, i) => `<details><summary>${esc(r.titolo)}</summary><button class="pri sm" data-cop="${i}">Copia</button> <span id="cm${i}" role="status"></span><textarea id="ct${i}" class="hid" readonly></textarea><pre>${esc(JSON.stringify(r, null, 2))}</pre></details>`).join('')}
+  <h2>Tecniche nella libreria</h2>
+  <ul>${Object.values(LIB.tecniche).map(t => `<li><b>${esc(t.nome)}</b> · ${esc(t.attrezzo)}</li>`).join('')}</ul>`;
+}
+
+function tecnicaHtml(id, aperta) {
+  const t = LIB.tecniche[id]; if (!t) return '';
+  return `<details class="tec" ${aperta ? 'open' : ''}><summary>Tecnica: ${esc(t.nome)}</summary>
+    <p><b>Attrezzo:</b> ${esc(t.attrezzo)}</p><ol>${t.come.map(c => `<li>${esc(c)}</li>`).join('')}</ol>
+    <p><b>Perché:</b> ${esc(t.perche)}</p>${t.errori?.length ? `<p><b>Da evitare:</b> ${t.errori.map(esc).join('; ')}.</p>` : ''}</details>`;
+}
+function ingHtml(x) {
+  const ses = S.sessione, por = ses.ricette.find(y => y.id === x.r.id)?.porzioni || x.r.porzioni;
+  const l = (x.p.ingredienti || []).map(id => ing(x.r, id)).filter(Boolean);
+  if (!l.length) return '';
+  return `<ul class="ing">${l.map(i => `<li><b>${qta(i.q * por / x.r.porzioni, i.u)}</b> ${esc(i.nome)}${i.casa && por === x.r.porzioni ? ` <small>(${esc(i.casa)})</small>` : ''}${i.opzionale ? ' <small>(facoltativo)</small>' : ''}</li>`).join('')}</ul>`;
+}
+
+// Decide cosa mostrare adesso nella scheda Cucina.
+function statoCucina() {
+  const ses = S.sessione, now = Date.now();
+  const R = ripianifica();
+  const perK = Object.fromEntries(R.lista.map(x => [x.k, x]));
+  const timer = R.lista.filter(x => x.tipo === 'passivo' && ses.passi[x.k].stato === 'in corso');
+  const attivo = R.lista.find(x => x.tipo === 'attivo' && ses.passi[x.k].stato === 'in corso');
+  const prossimi = R.daFare.map(x => ({ x, s: R.out[x.k].s * 1000 })).sort((a, b) => a.s - b.s);
+  let adesso = null, modo = 'attesa';
+  if (attivo) { adesso = attivo; modo = 'attivo'; }
+  else if (prossimi.length && prossimi[0].s <= now + 15000) { adesso = prossimi[0].x; modo = adesso.tipo === 'attivo' ? 'attivo' : 'avvia'; }
+  const finito = R.lista.every(x => ses.passi[x.k].stato === 'fatto');
+  return { R, perK, timer, adesso, modo, prossimi, finito };
+}
+
+function vCucina() {
+  if (!S.sessione) { schermo(false); $('#main').innerHTML = '<h1>Cucina</h1><p class="lead">Nessuna cottura in corso. Prepara il <a href="#piano">piano</a> e premi «Inizia a cucinare».</p>'; return; }
+  const C = statoCucina(), ses = S.sessione;
+  if (C.modo === 'attivo' && ses.passi[C.adesso.k].stato === 'da fare') { ses.passi[C.adesso.k].stato = 'in corso'; ses.passi[C.adesso.k].inizio = Date.now(); salva(); }
+  chiaveAdesso = (C.adesso ? C.adesso.k + C.modo : 'attesa') + '|' + C.timer.map(x => x.k).join(',') + '|' + avvisi.length;
+  schermo(C.modo === 'attivo' || C.modo === 'avvia');
+  const x = C.adesso;
+  const timers = C.timer.map(t => { const st = ses.passi[t.k]; return `
+    <div class="timer" style="--c:${colore(t.r.id)}"><div><small>${esc(t.r.titolo)}</small><b>${esc(t.p.titolo)}</b></div>
+    <strong data-cd="${esc(t.k)}">${conta((st.scade - Date.now()) / 1000)}</strong>
+    <div class="pb"><i data-pb="${esc(t.k)}"></i></div>
+    <div class="tb"><button data-piu="${esc(t.k)}">+5 min</button><button data-fine="${esc(t.k)}">Finito</button></div></div>`; }).join('');
+  let corpo;
+  if (C.finito) corpo = `<section class="now done"><h2>Tutto pronto</h2><p>Buon appetito.</p><button class="pri big" id="chiudi">Chiudi la sessione</button></section>`;
+  else if (x && C.modo === 'attivo') corpo = `<section class="now" style="--c:${colore(x.r.id)}"><p class="who">Adesso · ${esc(x.r.titolo)}</p><h2>${esc(x.p.titolo)}</h2><p class="txt">${esc(x.p.testo)}</p>${ingHtml(x)}${tecnicaHtml(x.p.tecnica, true)}<p class="meta">Circa ${durata(x.dur)}</p><button class="pri big" data-fatto="${esc(x.k)}">Fatto</button></section>`;
+  else if (x && C.modo === 'avvia') corpo = `<section class="now" style="--c:${colore(x.r.id)}"><p class="who">Adesso · ${esc(x.r.titolo)}</p><h2>${esc(x.p.titolo)}</h2><p class="txt">${esc(x.p.avvio_testo || '')}</p>${ingHtml(x)}${tecnicaHtml(x.p.tecnica, false)}<p class="meta">${esc(x.p.testo || '')}</p><button class="pri big" data-avvia="${esc(x.k)}">Avvia il timer · ${durata(x.dur)}</button></section>`;
+  else { const n = C.prossimi[0]; corpo = `<section class="now wait"><p class="who">In attesa</p>${n ? `<h2>Prossimo: ${esc(n.x.p.titolo)}</h2><p class="txt">${esc(n.x.r.titolo)} · tra <b data-next="${n.s}">${conta((n.s - Date.now()) / 1000)}</b></p>` : '<h2>Aspetta che finiscano i timer</h2>'}<p class="meta">Puoi appoggiare il telefono. In questa versione web gli avvisi suonano solo se l'app è aperta e lo schermo è acceso: nell'APK suoneranno anche a telefono bloccato.</p></section>`; }
+  const lista = C.prossimi.filter(p => p.x !== x).slice(0, 6);
+  $('#main').innerHTML = `
+  <div class="bar-top"><span id="wl"></span><button class="link" id="termina">Termina</button></div>
+  ${avvisi.map((a, i) => `<div class="toast" style="--c:${a.c}"><span><b>${esc(a.t)}</b> ${esc(a.m)}</span><button data-ok="${i}">OK</button></div>`).join('')}
+  ${timers ? `<div class="timers">${timers}</div>` : ''}
+  ${corpo}
+  ${lista.length ? `<h2 class="sm">Poi</h2><ol class="seq">${lista.map(p => `<li style="--c:${colore(p.x.r.id)}"><time>${ora(p.s)}${giorno(p.s) ? `<small>${esc(giorno(p.s))}</small>` : ''}</time><span><b>${esc(p.x.p.titolo)}</b> · ${esc(p.x.r.titolo)} ${badge(p.x.p)}</span></li>`).join('')}</ol>` : ''}
+  <details id="tutti" ${aperti.tutti ? 'open' : ''}><summary>Tutti i passaggi: cambia lo stato</summary>
+    <ul class="stati">${C.R.lista.slice().sort((a, b) => ses.passi[a.k].ps - ses.passi[b.k].ps).map(y => { const st = ses.passi[y.k].stato; return `<li style="--c:${colore(y.r.id)}"><span><b>${esc(y.p.titolo)}</b><small>${esc(y.r.titolo)} · ${st}</small></span><span class="sb">${['da fare', 'in corso', 'fatto'].map(v => `<button data-st="${esc(y.k)}" data-v="${v}" ${v === st ? 'disabled aria-pressed="true"' : ''}>${v === 'da fare' ? 'Da fare' : v === 'in corso' ? 'In corso' : 'Fatto'}</button>`).join('')}</span></li>`; }).join('')}</ul>
+    <p class="meta">«In corso» su un passaggio che va da solo fa ripartire il timer da adesso.</p>
+  </details>`;
+  aggiornaStatoSchermo();
+  aggiornaConti();
+}
+
+function aggiornaConti() {
+  const ses = S.sessione; if (!ses) return;
+  const now = Date.now();
+  document.querySelectorAll('[data-cd]').forEach(el => { const st = ses.passi[el.dataset.cd]; if (st) el.textContent = conta((st.scade - now) / 1000); });
+  document.querySelectorAll('[data-pb]').forEach(el => { const st = ses.passi[el.dataset.pb]; if (st) el.style.width = Math.min(100, (now - st.inizio) / (st.scade - st.inizio) * 100) + '%'; });
+  document.querySelectorAll('[data-next]').forEach(el => { el.textContent = conta((+el.dataset.next - now) / 1000); });
+}
+
+// Ogni secondo: timer scaduti, controlli, cambio del passaggio da fare.
+function tick() {
+  const ses = S?.sessione; if (!ses) return;
+  const now = Date.now(); let cambio = false;
+  for (const x of sessioneLista()) {
+    const st = ses.passi[x.k];
+    if (!st || st.stato !== 'in corso' || x.tipo !== 'passivo') continue;
+    const trascorso = (now - st.inizio) / 1000;
+    st.cf ||= [];
+    let ultimo = null;
+    (x.p.controlli || []).forEach((c, i) => {
+      const tempi = c.a != null ? [c.a] : Array.from({ length: Math.floor((x.dur - 1) / c.ogni) }, (_, j) => (j + 1) * c.ogni);
+      for (const t of tempi) { const id = i + '@' + t; if (trascorso >= t && trascorso < t + 120 && !st.cf.includes(id)) { st.cf.push(id); ultimo = c.testo; } else if (trascorso >= t + 120 && !st.cf.includes(id)) st.cf.push(id); }
+    });
+    if (ultimo && now < st.scade) { avvisi.push({ t: x.r.titolo + ':', m: ultimo, c: colore(x.r.id) }); suona(1, 660); cambio = true; }
+    if (now >= st.scade) { st.stato = 'fatto'; st.fine = st.scade; avvisi.push({ t: x.r.titolo + ':', m: x.p.titolo + ' è finito.', c: colore(x.r.id) }); suona(3); cambio = true; }
+  }
+  if (cambio) salva();
+  if (vista() === 'cucina') {
+    const C = statoCucina();
+    const k = (C.adesso ? C.adesso.k + C.modo : 'attesa') + '|' + C.timer.map(x => x.k).join(',') + '|' + avvisi.length;
+    if (cambio || k !== chiaveAdesso) { const nuovo = (C.adesso ? C.adesso.k + C.modo : 'attesa') !== chiaveAdesso.split('|')[0]; if (nuovo && C.adesso) suona(1, 990); vCucina(); if (nuovo) scrollTo(0, 0); }
+    else aggiornaConti();
+  } else if (cambio) nav();
+}
+
+// ---------- eventi ----------
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset, ses = S.sessione;
+  if (d.por) { const r = ricetta(d.por); S.sel[r.id] = Math.max(1, (S.sel[r.id] || r.porzioni) + +d.d); salva(); vRicette(); }
+  else if (d.rim) { S.importate = S.importate.filter(r => r.id !== d.rim); delete S.sel[d.rim]; salva(); vRicette(); }
+  else if (b.id === 'impBtn') importa();
+  else if (d.cop != null) { const r = ricette()[+d.cop]; copia(JSON.stringify(r, null, 2), '#cm' + d.cop, '#ct' + d.cop); }
+  else if (d.fatto) { sbloccaAudio(); const st = ses.passi[d.fatto]; st.stato = 'fatto'; st.fine = Date.now(); salva(); vCucina(); scrollTo(0, 0); }
+  else if (d.avvia) { sbloccaAudio(); const x = sessioneLista().find(y => y.k === d.avvia); const st = ses.passi[d.avvia]; st.stato = 'in corso'; st.inizio = Date.now(); st.scade = Date.now() + x.dur * 1000; st.cf = []; salva(); vCucina(); scrollTo(0, 0); }
+  else if (d.piu) { ses.passi[d.piu].scade += 300000; salva(); aggiornaConti(); }
+  else if (d.fine) { const st = ses.passi[d.fine]; st.stato = 'fatto'; st.fine = Date.now(); salva(); vCucina(); }
+  else if (d.ok != null) { avvisi.splice(+d.ok, 1); vCucina(); }
+  else if (d.st) { sbloccaAudio(); cambiaStato(d.st, d.v); }
+  else if (d.att) { S.attrezzi[d.att] = Math.min(9, Math.max(0, (S.attrezzi[d.att] || 0) + +d.d)); applicaAttrezzi(); salva(); vPiano(); }
+  else if (b.id === 'termina' || b.id === 'chiudi') { if (b.id === 'chiudi' || b.dataset.sure) { S.sessione = null; avvisi = []; salva(); schermo(false); location.hash = 'piano'; mostra(); } else { b.dataset.sure = '1'; b.textContent = 'Tocca di nuovo per terminare'; } }
+});
+document.addEventListener('change', e => {
+  const t = e.target, d = t.dataset;
+  if (d.sel) { const r = ricetta(d.sel); if (t.checked) S.sel[r.id] = S.sel[r.id] || r.porzioni; else delete S.sel[r.id]; salva(); }
+  else if (d.ant) { S.anticipo[d.ant] = t.checked; salva(); vPiano(); }
+  else if (d.sp) { S.spesaOk[d.sp] = t.checked; salva(); t.closest('li').classList.toggle('ok', t.checked); }
+  else if (t.name === 'modo') { S.modo = t.value; salva(); vPiano(); }
+  else if (t.name === 'vtl') { S.vistaTl = t.value; salva(); vPiano(); }
+  else if (t.id === 'target') { S.target = t.value; salva(); vPiano(); }
+  else if (t.id === 'targetData') { S.targetData = t.value; salva(); vPiano(); }
+});
+function importa() {
+  const msg = $('#impMsg');
+  let dati;
+  try { dati = JSON.parse($('#impTxt').value); } catch (e) { msg.innerHTML = '<p class="warn">Il testo non è JSON valido.</p>'; return; }
+  const elenco = Array.isArray(dati) ? dati : [dati];
+  const errori = [], ok = [];
+  for (const r of elenco) {
+    const err = valida(r);
+    if (LIB.base.some(b => b.id === r?.id)) err.push(`L'id "${r.id}" è già usato da una ricetta di base.`);
+    if (err.length) errori.push(`<b>${esc(r?.titolo || r?.id || 'Ricetta')}</b>: ${err.map(esc).join(' ')}`); else ok.push(r);
+  }
+  for (const r of ok) { S.importate = S.importate.filter(x => x.id !== r.id); S.importate.push(r); }
+  salva();
+  if (ok.length) { vRicette(); $('#impMsg').innerHTML = `<p class="okm">Importate: ${ok.map(r => esc(r.titolo)).join(', ')}.</p>${errori.length ? `<p class="warn">${errori.join('<br>')}</p>` : ''}`; }
+  else msg.innerHTML = `<p class="warn">${errori.join('<br>')}</p>`;
+}
+addEventListener('hashchange', mostra);
+document.addEventListener('toggle', e => { if (e.target.id) aperti[e.target.id] = e.target.open; }, true);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { wl = null; tick(); if (vista() === 'cucina') vCucina(); } });
+
+// ---------- avvio ----------
+async function start(d) {
+  S = d && d.v === 1 ? d : carica();
+  try {
+    const [tec, ...rs] = await Promise.all(['tecniche.json', ...FILE].map(f => fetch(f).then(r => { if (!r.ok) throw new Error(f); return r.json(); })));
+    LIB.tecniche = Object.fromEntries(tec.tecniche.map(t => [t.id, t]));
+    LIB.base = rs;
+  } catch (e) { $('#main').innerHTML = `<p class="warn">Non riesco a caricare le ricette (${esc(e.message)}).</p>`; return; }
+  if (!S.init) { for (const r of LIB.base) S.sel[r.id] = r.porzioni; S.init = true; }
+  applicaAttrezzi(); salva();
+  H?.snapshot(() => S);
+  mostra();
+  setInterval(tick, 1000);
+}
+H?.ready ? H.ready(start) : start(H?.data ?? null);
+}
