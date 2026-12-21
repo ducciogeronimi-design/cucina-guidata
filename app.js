@@ -83,12 +83,33 @@ function nuovoMenu({ nome, data, ora: oraM, usaEGetta, ricette: rs }) {
   return m;
 }
 const ing = (r, id) => r.ingredienti.find(i => i.id === id);
-// diete dichiarate nella ricetta; vegano implica vegetariano
-const DIETE = ['vegano', 'vegetariano', 'senza glutine'];
-const dieteDi = r => { const d = new Set(Array.isArray(r.diete) ? r.diete : []); if (d.has('vegano')) d.add('vegetariano'); return d; };
+// Diete dichiarate nella ricetta: vegano vale anche come vegetariano, vegetariano come pescetariano.
+const DIETE = ['vegano', 'vegetariano', 'pescetariano'];
+const dieteDi = r => {
+  const d = new Set((Array.isArray(r.diete) ? r.diete : []).filter(x => DIETE.includes(x)));
+  if (d.has('vegano')) d.add('vegetariano');
+  if (d.has('vegetariano')) d.add('pescetariano');
+  return d;
+};
+// I 14 allergeni da dichiarare per legge (Reg. UE 1169/2011). Si dichiarano a mano nella ricetta.
+const ALLERGENI = [['glutine', 'glutine'], ['latte', 'latte e lattosio'], ['uova', 'uova'], ['pesce', 'pesce'], ['crostacei', 'crostacei'], ['molluschi', 'molluschi'],
+  ['frutta a guscio', 'frutta a guscio'], ['arachidi', 'arachidi'], ['soia', 'soia'], ['sedano', 'sedano'], ['senape', 'senape'], ['sesamo', 'sesamo'], ['solfiti', 'solfiti'], ['lupini', 'lupini']];
+const ALL_ID = ALLERGENI.map(([a]) => a);
+// null se la ricetta non dichiara gli allergeni (le vecchie ricette importate)
+const allergeniDi = r => Array.isArray(r.allergeni) ? new Set(r.allergeni) : null;
+// true solo se sappiamo che l'allergene non c'è; per il glutine vale anche il vecchio "senza glutine"
+const senza = (r, a) => { const s = allergeniDi(r); return s ? !s.has(a) : a === 'glutine' && Array.isArray(r.diete) && r.diete.includes('senza glutine'); };
 const durataRicetta = r => { const l = Plan.passi([{ r }]); const o = Plan.pianifica(l, { t0: 0 }); return Math.max(0, ...Object.values(o).map(q => q.e)); };
-const FILTRI = [['vegano', 'Vegano'], ['vegetariano', 'Vegetariano'], ['senza glutine', 'Senza glutine'], ['rapido', 'Pronto in meno di 1 h']];
-const passaFiltri = r => Object.entries(S.filtri || {}).filter(([, on]) => on).every(([f]) => f === 'rapido' ? durataRicetta(r) < 3600 : dieteDi(r).has(f));
+const TEMPI = [30, 60, 90];
+const PORTATE_F = [['antipasto', 'Antipasti'], ['primo', 'Primi'], ['secondo', 'Secondi'], ['contorno', 'Contorni'], ['dolce', 'Dolci'], ['altro', 'Altro']];
+// filtri: { diete: [...], allergeni: [...] da escludere, tempo: minuti o 0, portate: [...] }
+const filtri = () => { const f = S.filtri || {}; return { diete: Array.isArray(f.diete) ? f.diete : [], allergeni: Array.isArray(f.allergeni) ? f.allergeni : [], tempo: TEMPI.includes(f.tempo) ? f.tempo : 0, portate: Array.isArray(f.portate) ? f.portate : [] }; };
+const nFiltri = f => f.diete.length + f.allergeni.length + (f.tempo ? 1 : 0) + f.portate.length;
+const passaFiltri = r => {
+  const f = filtri();
+  return f.diete.every(d => dieteDi(r).has(d)) && f.allergeni.every(a => senza(r, a))
+    && (!f.tempo || durataRicetta(r) <= f.tempo * 60) && (!f.portate.length || f.portate.includes(corsoDi(r)));
+};
 
 // ---------- validazione dello standard ----------
 function valida(r) {
@@ -98,7 +119,8 @@ function valida(r) {
   for (const c of ['id', 'titolo']) if (typeof r[c] !== 'string' || !r[c]) err.push(`Manca il campo "${c}".`);
   if (typeof r.porzioni !== 'number' || !(r.porzioni > 0)) err.push('"porzioni" deve essere un numero maggiore di zero.');
   if (!Array.isArray(r.ingredienti)) err.push('Manca l\'elenco "ingredienti".');
-  if (r.diete != null && !(Array.isArray(r.diete) && r.diete.every(d => DIETE.includes(d)))) err.push(`"diete" deve essere un elenco con questi valori: ${DIETE.join(', ')}.`);
+  if (r.diete != null && !(Array.isArray(r.diete) && r.diete.every(d => DIETE.includes(d) || d === 'senza glutine'))) err.push(`"diete" deve essere un elenco con questi valori: ${DIETE.join(', ')}.`);
+  if (r.allergeni != null && !(Array.isArray(r.allergeni) && r.allergeni.every(a => ALL_ID.includes(a)))) err.push(`"allergeni" deve essere un elenco con questi valori: ${ALL_ID.join(', ')}.`);
   if (!Array.isArray(r.passaggi) || !r.passaggi.length) { err.push('Manca l\'elenco "passaggi".'); return err; }
   const ids = new Set(r.passaggi.map(p => p.id));
   const ingIds = new Set((r.ingredienti || []).map(i => i.id));
@@ -334,26 +356,56 @@ function mostra() {
 
 function badge(p) { return p.tipo === 'attivo' ? '<span class="b att">mani occupate</span>' : '<span class="b pas">va da solo</span>'; }
 
+// Pannello filtri: gruppi di chip. Speciali e allergeni si sommano (tutti veri),
+// le portate sono alternative (una qualsiasi), il tempo è uno solo.
+function filtriHtml() {
+  const f = filtri(), n = nFiltri(f);
+  const chip = (gruppo, val, nome, on) => `<button data-fg="${gruppo}" data-fv="${esc(String(val))}" aria-pressed="${on}" class="${on ? 'on' : ''}">${esc(nome)}</button>`;
+  const attivi = [
+    ...f.diete.map(d => ['diete', d, d.charAt(0).toUpperCase() + d.slice(1)]),
+    ...f.allergeni.map(a => ['allergeni', a, 'Senza ' + (ALLERGENI.find(x => x[0] === a)?.[1] || a)]),
+    ...(f.tempo ? [['tempo', f.tempo, `Pronto in ${f.tempo} min`]] : []),
+    ...f.portate.map(c => ['portate', c, PORTATE_F.find(x => x[0] === c)?.[1] || c])
+  ];
+  return `<details id="fpan" class="fpan" ${aperti.fpan ? 'open' : ''}>
+    <summary><span>Filtri${n ? ` <i>${n}</i>` : ''}</span>${n ? '<button class="link" id="azzera">Azzera</button>' : ''}</summary>
+    <div class="fgr"><h3>Speciali</h3><div class="chips">${DIETE.map(d => chip('diete', d, d.charAt(0).toUpperCase() + d.slice(1), f.diete.includes(d))).join('')}</div></div>
+    <div class="fgr"><h3>Escludi allergeni</h3><div class="chips">${ALLERGENI.map(([a, nome]) => chip('allergeni', a, 'Senza ' + nome, f.allergeni.includes(a))).join('')}</div>
+      <p class="meta">Gli allergeni sono dichiarati nella ricetta: controlla sempre le etichette dei prodotti che usi. Le ricette che non li dichiarano restano nascoste quando escludi un allergene.</p></div>
+    <div class="fgr"><h3>Pronto in</h3><div class="chips">${TEMPI.map(t => chip('tempo', t, `${t} min`, f.tempo === t)).join('')}</div></div>
+    <div class="fgr"><h3>Portata</h3><div class="chips">${PORTATE_F.map(([c, nome]) => chip('portate', c, nome, f.portate.includes(c))).join('')}</div></div>
+  </details>
+  ${attivi.length ? `<div class="chips attivi">${attivi.map(([g, v, nome]) => `<button data-fg="${g}" data-fv="${esc(String(v))}" class="on" aria-label="Togli il filtro ${esc(nome)}">${esc(nome)} <span aria-hidden="true">×</span></button>`).join('')}</div>` : ''}`;
+}
+
 function vRicette() {
   const tot = durataRicetta;
   const tutte = ricette(), viste = tutte.filter(passaFiltri);
+  const nascosteSel = Object.keys(S.sel).filter(id => !viste.some(r => r.id === id)).length;
+  const portataDi = r => CORSI_TUTTI.find(x => x[0] === corsoDi(r))?.[1].replace(/ \(.*\)/, '');
   $('#main').innerHTML = `
   <h1>Ricette</h1>
-  <p class="lead">Seleziona i piatti e crea un menu: avrai il piano, la spesa e la guida in cucina per quel menu.</p>
-  <div class="filtri" role="group" aria-label="Filtri">${FILTRI.map(([f, n]) => `<button data-filtro="${f}" aria-pressed="${!!S.filtri?.[f]}" class="${S.filtri?.[f] ? 'on' : ''}">${n}</button>`).join('')}</div>
-  <p class="meta">${viste.length === tutte.length ? `${tutte.length} ricette` : `${viste.length} di ${tutte.length} ricette`}${Object.keys(S.sel).some(id => !viste.some(r => r.id === id)) ? ' · alcune ricette selezionate sono nascoste dai filtri' : ''}</p>
+  <p class="lead">Scegli i piatti e crea un menu: avrai il piano, la spesa e la guida in cucina.</p>
+  ${filtriHtml()}
+  <p class="meta">${viste.length === tutte.length ? `${tutte.length} ricette` : `${viste.length} di ${tutte.length} ricette`}${nascosteSel ? ` · ${nascosteSel} ${nascosteSel === 1 ? 'piatto selezionato è nascosto' : 'piatti selezionati sono nascosti'} dai filtri` : ''}</p>
   ${viste.length ? '' : '<p class="lead">Nessuna ricetta corrisponde a tutti i filtri scelti.</p>'}
-  <div class="grid">${viste.map(r => `
-    <article class="card ${S.sel[r.id] ? 'sel' : ''}" style="--c:${colore(r.id)}">
-      <header><h2>${esc(r.titolo)}</h2><label class="tog"><input type="checkbox" data-sel="${esc(r.id)}" ${S.sel[r.id] ? 'checked' : ''}> Seleziona</label></header>
-      <p>${esc(r.descrizione || '')}</p>
-      <p class="meta">${durata(tot(r))} · ${r.passaggi.length} passaggi${(r.tag || []).filter(t => !DIETE.includes(t)).map(t => ' · ' + esc(t)).join('')}</p>
-      ${dieteDi(r).size ? `<p class="diete">${DIETE.filter(d => dieteDi(r).has(d)).map(d => `<span>${esc(d)}</span>`).join('')}</p>` : ''}
-      ${serveA(r).length ? `<p class="meta">Usa: ${serveA(r).map(a => S.attrezzi[a] ? esc(NOME_ATT[a]) : `<span class="miss">${esc(NOME_ATT[a])} (non ce l'hai)</span>`).join(', ')}</p>` : ''}
-      <div class="por"><span>Porzioni</span><button data-por="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${S.sel[r.id] || S.porz?.[r.id] || r.porzioni}</b><button data-por="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div>
-      <details><summary>Passaggi</summary><ol>${r.passaggi.map(p => `<li>${esc(p.titolo)} · ${durata(p.durata)} ${badge(p)}${p.anticipabile ? ' <span class="b ant">anticipabile</span>' : ''}${tecnicheDi(p, r).map(t => tecnicaHtml(t, false, true)).join('')}</li>`).join('')}</ol></details>
-      ${S.importate.some(x => x.id === r.id) ? `<button class="link" data-rim="${esc(r.id)}">Rimuovi questa ricetta</button>` : ''}
-    </article>`).join('')}
+  <div class="grid">${viste.map(r => {
+    const on = !!S.sel[r.id], al = allergeniDi(r), por = S.sel[r.id] || S.porz?.[r.id] || r.porzioni;
+    const extra = (r.tag || []).filter(t => !DIETE.includes(t) && t !== 'senza glutine' && t !== corsoDi(r) && !ALL_ID.includes(t));
+    return `
+    <article class="card ${on ? 'sel' : ''}" style="--c:${colore(r.id)}">
+      <div class="ch"><span class="pt" aria-hidden="true"></span><div class="tt"><h2>${esc(r.titolo)}</h2>
+        <p class="meta">${durata(tot(r))} · ${esc(portataDi(r))}${extra.map(t => ' · ' + esc(t)).join('')}</p></div>
+        <button class="selb" data-selb="${esc(r.id)}" aria-pressed="${on}" aria-label="${on ? 'Togli dalla selezione' : 'Seleziona'} ${esc(r.titolo)}">${on ? '✓ Scelto' : '+ Scegli'}</button></div>
+      ${r.descrizione ? `<p class="desc">${esc(r.descrizione)}</p>` : ''}
+      <p class="tags">${DIETE.filter(d => dieteDi(r).has(d)).slice(0, 1).map(d => `<span class="dieta">${esc(d)}</span>`).join('')}${senza(r, 'glutine') ? '<span class="dieta">senza glutine</span>' : ''}${al ? (al.size ? `<span class="cont">Contiene: ${ALLERGENI.filter(([a]) => al.has(a)).map(([, n]) => esc(n)).join(', ')}</span>` : '<span class="cont">Nessun allergene dichiarato</span>') : '<span class="cont">Allergeni non indicati</span>'}</p>
+      ${on ? `<div class="cf"><span>Porzioni</span><div class="por"><button data-por="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${por}</b><button data-por="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div></div>` : ''}
+      <details id="pd-${esc(r.id)}" ${aperti['pd-' + r.id] ? 'open' : ''}><summary>${r.passaggi.length} passaggi e attrezzi</summary>
+        ${serveA(r).length ? `<p class="meta">Usa: ${serveA(r).map(a => S.attrezzi[a] ? esc(NOME_ATT[a]) : `<span class="miss">${esc(NOME_ATT[a])} (non ce l'hai)</span>`).join(', ')}</p>` : ''}
+        <ol>${r.passaggi.map(p => `<li>${esc(p.titolo)} · ${durata(p.durata)} ${badge(p)}${p.anticipabile ? ' <span class="b ant">anticipabile</span>' : ''}${tecnicheDi(p, r).map(t => tecnicaHtml(t, false, true)).join('')}</li>`).join('')}</ol>
+        ${S.importate.some(x => x.id === r.id) ? `<button class="link" data-rim="${esc(r.id)}">Rimuovi questa ricetta</button>` : ''}
+      </details>
+    </article>`; }).join('')}
   </div>
   <details class="imp"><summary>Importa una ricetta nel formato standard</summary>
     <p>Incolla il JSON di una ricetta, di un elenco di ricette, oppure un oggetto <code>{"ricette": [...], "tecniche": [...]}</code> scritto nel formato <a href="#standard">ricetta-guidata/0.1</a>. Resta salvata solo su questo dispositivo.</p>
@@ -367,7 +419,7 @@ function barraSelezione() {
   const n = Object.keys(S.sel).length, MA = menuAtt();
   if (!n) return '';
   return `<div class="selbar"><div class="in">
-    <div class="sbtop"><b>${n} ${n === 1 ? 'piatto selezionato' : 'piatti selezionati'}</b>${creaAperto ? '' : `<button class="pri" id="apriCrea">Crea menu</button>`}${MA && !creaAperto ? ` <button id="aggiungiMenu">Aggiungi a «${esc(MA.nome)}»</button>` : ''}</div>
+    <div class="sbtop"><b>${n} ${n === 1 ? 'piatto' : 'piatti'}</b>${creaAperto ? '' : `<button class="pri" id="apriCrea">Crea menu</button>`}${MA && !creaAperto ? ` <button id="aggiungiMenu" title="Aggiungi a «${esc(MA.nome)}»">Aggiungi</button>` : ''}</div>
     ${creaAperto ? `<div class="form">
       <label>Nome del menu <input id="nNome" placeholder="es. Cena di sabato" maxlength="60" autocomplete="off"></label>
       <div class="when"><label>Giorno <input type="date" id="nData" min="${oggiISO()}"></label><label>Ora <input type="time" id="nOra" value="20:00"></label></div>
@@ -535,7 +587,7 @@ async function locandinaInvitati(M) {
   sel.slice(0, 6).forEach(({ r }, i) => { x.fillStyle = colore(r.id); x.beginPath(); x.arc(W - pad - 46 - i * 84, 118, 42, 0, Math.PI * 2); x.fill(); x.strokeStyle = '#151515'; x.lineWidth = 6; x.stroke(); });
   x.globalAlpha = 1;
   const gruppi = CORSI_TUTTI.map(([c, uno, piu]) => ({ nome: '', uno: c === 'altro' ? 'Per accompagnare' : uno, piu: c === 'altro' ? 'Per accompagnare' : piu, piatti: sel.filter(x => x.corso === c) })).filter(g => g.piatti.length);
-  const comuni = DIETE.filter(d => sel.length && sel.every(({ r }) => dieteDi(r).has(d)));
+  const comuni = [...['vegano', 'vegetariano'].filter(d => sel.length && sel.every(({ r }) => dieteDi(r).has(d))).slice(0, 1), ...(sel.length && sel.every(({ r }) => senza(r, 'glutine')) ? ['senza glutine'] : [])];
   // impagina con una scala che si riduce finché tutto entra
   const impagina = (k, disegna) => {
     let y = 330;
@@ -695,7 +747,7 @@ function vStandard() {
   ];
   $('#main').innerHTML = `
   <h1>Lo standard ricetta-guidata/0.1</h1>
-  <p class="lead">A livello di ricetta, oltre a titolo, porzioni e ingredienti, c'è <code>diete</code>: un elenco con "vegano", "vegetariano", "senza glutine" (vegano vale anche come vegetariano). Si dichiara a mano, perché dagli ingredienti non si può dedurre con sicurezza.</p>
+  <p class="lead">A livello di ricetta, oltre a titolo, porzioni e ingredienti, c'è <code>diete</code>: un elenco con "vegano", "vegetariano", "pescetariano" (vegano vale anche come vegetariano, vegetariano come pescetariano), e <code>allergeni</code>: l'elenco dei 14 allergeni di legge presenti (${ALL_ID.map(a => '"' + a + '"').join(', ')}). Un elenco vuoto vuol dire «nessuno». Si dichiarano a mano, perché dagli ingredienti non si può dedurre con sicurezza.</p>
   <p class="lead">Ogni ricetta è un file JSON. Il testo resta leggibile, ma ogni passaggio dice anche al programma se tiene occupate le mani, quanto dura, da cosa dipende e quale tecnica usa.</p>
   <table class="stack"><thead><tr><th>Campo del passaggio</th><th>A cosa serve</th></tr></thead><tbody>${campi.map(([a, b]) => `<tr><td><code>${a}</code></td><td>${b}</td></tr>`).join('')}</tbody></table>
   <h2>Le ricette in formato standard</h2>
@@ -871,7 +923,14 @@ document.addEventListener('click', e => {
   const d = b.dataset, ses = S.sessione;
   const M = menuAtt();
   if (d.por) { const r = ricetta(d.por); const n = Math.max(1, (S.sel[r.id] || r.porzioni) + +d.d); if (S.sel[r.id]) S.sel[r.id] = n; else S.porz = { ...(S.porz || {}), [r.id]: n }; salva(); vRicette(); }
-  else if (d.filtro) { S.filtri = { ...(S.filtri || {}), [d.filtro]: !S.filtri?.[d.filtro] }; salva(); vRicette(); }
+  else if (d.fg) {
+    const f = filtri();
+    if (d.fg === 'tempo') f.tempo = f.tempo === +d.fv ? 0 : +d.fv;
+    else if (['diete', 'allergeni', 'portate'].includes(d.fg)) f[d.fg] = f[d.fg].includes(d.fv) ? f[d.fg].filter(x => x !== d.fv) : [...f[d.fg], d.fv];
+    S.filtri = f; salva(); vRicette();
+  }
+  else if (b.id === 'azzera') { e.preventDefault(); S.filtri = {}; salva(); vRicette(); }
+  else if (d.selb) { const r = ricetta(d.selb); if (r) { if (S.sel[r.id]) delete S.sel[r.id]; else S.sel[r.id] = S.porz?.[r.id] || r.porzioni; salva(); vRicette(); } }
   else if (b.id === 'apriCrea') { creaAperto = true; vRicette(); $('#nNome')?.focus(); }
   else if (b.id === 'annullaCrea') { creaAperto = false; vRicette(); }
   else if (b.id === 'creaMenu') {

@@ -58,18 +58,40 @@ main{max-width:920px;margin:auto;padding:8px 16px 40px}
 
 <style>
 /* ricette: card con una "tovaglia" del colore del piatto */
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:18px}
-.card{background:var(--card);border-radius:26px;padding:0 18px 16px;box-shadow:var(--sh);overflow:hidden;transition:box-shadow .2s}
-.card::before{content:"";display:block;height:92px;margin:0 -18px 14px;background:radial-gradient(circle at 82% 38%,rgb(255 255 255/.38) 0 20px,transparent 21px),radial-gradient(circle at 70% 78%,rgb(255 255 255/.22) 0 34px,transparent 35px),radial-gradient(circle at 14% 120%,rgb(0 0 0/.12) 0 60px,transparent 61px),var(--c)}
-.card.sel{box-shadow:0 0 0 3px var(--c),var(--sh)}
-.card header{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}.card h2{margin:0;font-size:24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:12px}
+.card{background:var(--card);border-radius:20px;padding:12px 12px 4px;box-shadow:var(--sh);display:flex;flex-direction:column;gap:6px;transition:background .2s}
+.card.sel{background:color-mix(in srgb,var(--c) 12%,var(--card))}
+.card .ch{display:flex;gap:10px;align-items:center}.card .tt{flex:1;min-width:0}
+.card .pt{flex:none;width:34px;height:34px;align-self:flex-start;margin-top:2px;border-radius:50%;background:radial-gradient(circle at 50% 50%,rgb(255 255 255/.45) 0 9px,transparent 10px),var(--c)}
+.card h2{margin:0;font-size:17px;line-height:1.25}.card .ch .meta{margin:2px 0 0;font-size:13px}
+.card .desc{margin:0;font-size:14px;color:var(--mute);display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.card .tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0;font-size:12px}
+.card .tags span{padding:3px 9px;border-radius:99px;font-weight:700}
+.card .dieta{background:light-dark(#dff5e9,#16352a);color:light-dark(#17724a,#8fe0b6)}
+.card .cont{background:var(--sur);color:var(--mute);font-weight:600!important}
+.card .cf{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;font-weight:600}
+.selb{flex:none;min-height:44px;padding:0 16px;border-radius:999px;font-weight:800;font-size:15px;background:var(--ink);color:var(--bg);white-space:nowrap}
+.selb[aria-pressed=true]{background:var(--c);color:#fff}
+.card .por{gap:4px}.card .por button{width:36px;min-height:36px;font-size:18px}.card .por b{font-size:16px}.card .por span{font-size:12px;color:var(--mute)}
+.card details summary{font-size:13px;color:var(--mute);font-weight:600;padding:4px 0 6px;cursor:pointer}
+.card details ol{padding-left:20px;font-size:14px}
+.fpan{background:var(--card);border-radius:20px;box-shadow:var(--sh);padding:0 14px;margin:4px 0 8px}
+.fpan>summary{display:flex;justify-content:space-between;align-items:center;min-height:50px;font-weight:800;cursor:pointer;list-style:none}
+.fpan>summary::-webkit-details-marker{display:none}
+.fpan>summary>span::after{content:"";display:inline-block;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:0 0 3px 10px;transition:transform .2s}
+.fpan[open]>summary>span::after{transform:rotate(-135deg);margin-bottom:-2px}
+.fpan>summary i{font-style:normal;display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:var(--acc);color:#fff;font-size:13px;margin-left:6px}
+.fgr{padding:2px 0 12px}.fgr h3{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:6px 0 8px}
+.fgr .meta{font-size:12px;margin:8px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:36px;padding:6px 12px;border-radius:99px;font-size:14px;font-weight:600;background:var(--sur);color:var(--ink)}
+.chips button.on{background:var(--ink);color:var(--bg)}
+.chips.attivi{margin:0 0 6px}.fpan[open]+.attivi{display:none}.chips.attivi button span{opacity:.7;margin-left:4px}
 .tog{display:inline-flex;gap:10px;align-items:center;min-height:44px;cursor:pointer;font-weight:500}.tog input{width:22px;height:22px;accent-color:var(--acc);flex:none}
 .por{display:flex;align-items:center;gap:8px}.por button{width:40px;min-height:40px;padding:0;font-size:20px}.por b{min-width:2ch;text-align:center;font-size:18px}
 details{margin-top:10px}summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:600}
 .b{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;margin-left:4px;vertical-align:middle;white-space:nowrap}
 .b.att{background:light-dark(#ffe1d8,#4a2018);color:light-dark(#b4321a,#ffb39f)}.b.pas{background:light-dark(#e3ecff,#1d2a44);color:light-dark(#2b56b8,#a9c1ff)}.b.ant{background:light-dark(#fff1c7,#3d3214);color:light-dark(#8a6400,#ffd970)}
-.filtri{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 6px}.filtri button{background:var(--card);box-shadow:var(--sh)}.filtri button.on{background:var(--ink);color:var(--bg)}
-.diete{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.diete span{font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;background:light-dark(#dff5e9,#16352a);color:light-dark(#17724a,#8fe0b6)}
 .loc{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.loc button{background:var(--card);box-shadow:var(--sh)}
 .overlay{position:fixed;inset:0;z-index:30;background:rgb(0 0 0/.72);overflow:auto;padding:16px}
 .ov-in{max-width:560px;margin:auto;background:var(--card);border-radius:24px;padding:16px;display:grid;gap:12px}
@@ -77,9 +99,9 @@ details{margin-top:10px}summary{cursor:pointer;min-height:40px;display:flex;alig
 .btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;background:var(--sur);font-weight:600;text-decoration:none}
 .imp{margin-top:28px;background:var(--card);border-radius:20px;padding:4px 18px 14px;box-shadow:var(--sh)}
 textarea{width:100%;font:13px/1.4 ui-monospace,Menlo,monospace;padding:12px;border-radius:14px;border:0;background:var(--sur);margin:8px 0}
-.selbar{position:sticky;bottom:calc(var(--nav) + env(safe-area-inset-bottom));margin:20px -16px 0;z-index:5}
-.selbar .in{max-width:920px;margin:auto;padding:14px 16px;background:var(--ink);color:var(--bg);border-radius:24px 24px 0 0;box-shadow:0 -8px 30px rgb(0 0 0/.18)}
-@media(min-width:761px){.selbar .in{border-radius:24px;margin-bottom:12px}}
+.selbar{position:sticky;bottom:calc(var(--nav) + env(safe-area-inset-bottom));margin:16px 0 0;z-index:5}
+.selbar .in{max-width:920px;margin:0 auto 8px;padding:8px 8px 8px 16px;background:var(--ink);color:var(--bg);border-radius:22px;box-shadow:0 10px 30px rgb(0 0 0/.22)}.selbar .sbtop{flex-wrap:nowrap}.selbar .sbtop b{flex:1;white-space:nowrap}.selbar .sbtop button{white-space:nowrap;min-height:40px;padding:0 14px}
+
 .selbar button:not(.pri){background:color-mix(in srgb,var(--bg) 18%,transparent);color:var(--bg)}
 .sbtop{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sbtop b{margin-right:auto}
 .form{display:grid;gap:10px;margin-top:10px}.form label{display:grid;gap:4px;font-size:14px;font-weight:600}.form .tog{display:flex;font-weight:500}
@@ -192,7 +214,7 @@ pre{background:var(--sur);padding:14px;border-radius:16px;font-size:12.5px}
 <main id="main" aria-live="polite"><p class="lead">Carico le ricette…</p></main>
 
 <!-- cambia ?v= a ogni rilascio, così i browser non usano i file vecchi in cache -->
-<script src="plan.js?v=20261221k"></script>
-<script src="app.js?v=20261221k"></script>
+<script src="plan.js?v=20261221n"></script>
+<script src="app.js?v=20261221n"></script>
 </body>
 </html>
