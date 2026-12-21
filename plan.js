@@ -13,12 +13,13 @@
   // sel: [{ r: ricetta, porzioni }], esclusi: insieme di chiavi "ricetta:passaggio" fatte prima.
   function passi(sel, esclusi) {
     const out = [];
-    for (const { r } of sel) for (const p of r.passaggi) {
+    // off: dopo quanti secondi dalla prima portata va in tavola questa ricetta (0 = con la prima)
+    for (const { r, off, fresco } of sel) for (const p of r.passaggi) {
       const k = r.id + ':' + p.id;
       if (esclusi && esclusi.has(k)) continue;
       const passivo = p.tipo === 'passivo';
       out.push({
-        k, r, p, tipo: p.tipo, dur: p.durata,
+        k, r, p, tipo: p.tipo, dur: p.durata, off: Math.max(0, +off || 0), fresco: +fresco || 0,
         // un avvio sotto il minuto (accendere il forno, togliere un coperchio) si incastra
         // tra un gesto e l'altro e non blocca il cuoco
         avvio: passivo ? ((p.avvio || 30) >= 60 ? p.avvio : 0) : p.durata,
@@ -73,6 +74,8 @@
     const prio = {};
     const P = k => prio[k] ??= perK[k].dur + Math.max(0, ...(succ[k] || []).filter(s => perK[s]).map(P));
     lista.forEach(x => P(x.k));
+    // una ricetta che va in tavola più tardi è meno urgente
+    for (const x of lista) prio[x.k] -= x.off;
     if (o.rumore) for (const k in prio) prio[k] *= o.rumore[k] ?? 1;
 
     const out = {};
@@ -101,21 +104,52 @@
     return out;
   }
 
-  // Sposta in avanti le ricette che finiscono prima, così tutto è pronto insieme.
-  function allinea(lista, out) {
+  // Quanto manca alla prima portata: ogni ricetta deve essere pronta entro (prima portata + off).
+  const primaPortata = (lista, out) => Math.max(0, ...lista.filter(x => out[x.k]).map(x => out[x.k].e - x.off));
+  // Sposta in avanti le ricette che finirebbero prima del loro momento di andare in tavola,
+  // così ogni piatto è pronto quando si serve la sua portata (il secondo appena sfornato).
+  // lista: i passaggi da considerare (anche per gli ingombri); Lfisso: prima portata già decisa;
+  // quali: le ricette da spostare (le altre restano dove sono)
+  function allineaBase(lista, out, Lfisso, quali) {
     const perR = {};
     lista.forEach(x => (perR[x.r.id] ??= []).push(x));
     const fineR = id => Math.max(...perR[id].map(x => out[x.k].e));
-    const ids = Object.keys(perR);
-    if (ids.length < 2) return out;
-    const M = Math.max(...ids.map(fineR));
+    // prima le ricette che devono uscire appena fatte (il secondo prima del contorno): se un
+    // attrezzo non basta per tutti, è il contorno a essere pronto in anticipo
+    const ids = Object.keys(perR).sort((a, b) => perR[b][0].fresco - perR[a][0].fresco);
+    const off = id => perR[id][0].off;
+    if (Lfisso == null && ids.length < 2 && !ids.some(off)) return out;
+    const L = Lfisso ?? Math.max(...ids.map(id => fineR(id) - off(id)));
     for (const id of ids) {
-      const gap = M - fineR(id);
+      if (quali && !quali.has(id)) continue;
+      const gap = L + off(id) - fineR(id);
       if (gap < 60) continue;
       const passiR = perR[id].slice().sort((a, b) => out[a.k].s - out[b.k].s);
+      // Per ogni punto di taglio i si spostano i passaggi da i in poi, del massimo possibile (d).
+      // Costo di una scelta, in secondi:
+      //  - quanto il piatto resta pronto in anticipo (gap - d);
+      //  - se un passaggio spostato segue una cottura che resta ferma, l'attesa del cibo già
+      //    cotto (d, pesata: vedi peso);
+      //  - il tempo con le mani occupate durante il pasto (dopo la prima portata).
+      // Far aspettare la preparazione prima della cottura non costa nulla. A parità di costo
+      // vince il taglio che sposta più passaggi.
       let best = null;
-      for (let i = 0; i < passiR.length; i++) {
-        const mobili = passiR.slice(i), mk = new Set(mobili.map(x => x.k));
+      // "cottura" = un passaggio su un attrezzo che lavora del cibo già preparato (non il preriscaldamento)
+      const perK = Object.fromEntries(perR[id].map(x => [x.k, x]));
+      const cottura = k => perK[k] && perK[k].res && perK[k].dopo.length;
+      // attesa che lo spostamento crea dopo una cottura: piena se è l'ultima cottura del piatto
+      // (il piatto non esce appena fatto), ridotta per le cotture intermedie (seppie già cotte)
+      const ultima = passiR.filter(x => cottura(x.k)).sort((a, b) => out[b.k].e - out[a.k].e)[0]?.k;
+      const peso = mk => [...mk].reduce((t, k) => t + perK[k].dopo.filter(d => !mk.has(d) && cottura(d)).reduce((a, d) => a + (d === ultima ? 1 : 0.25), 0), 0);
+      // gruppi spostabili: da un passaggio in poi (in ordine di tempo), oppure un passaggio con
+      // tutto quello che ne dipende (così una salsa indipendente resta dov'è)
+      const succR = {};
+      perR[id].forEach(x => x.dopo.forEach(d => (succR[d] ??= []).push(x.k)));
+      const chiusura = k => { const v = new Set([k]), st = [k]; while (st.length) for (const z of succR[st.pop()] || []) if (!v.has(z)) { v.add(z); st.push(z); } return v; };
+      const gruppi = new Map();
+      passiR.forEach((x, i) => { for (const g of [new Set(passiR.slice(i).map(y => y.k)), chiusura(x.k)]) gruppi.set([...g].sort().join('|'), g); });
+      for (const mk of gruppi.values()) {
+        const mobili = passiR.filter(x => mk.has(x.k));
         const cuoco = [], ris = {};
         for (const x of lista) if (!mk.has(x.k)) {
           const q = out[x.k];
@@ -125,12 +159,13 @@
         for (let d = gap; d >= 30; d -= 30) {
           const r2 = Object.fromEntries(Object.entries(ris).map(([k, v]) => [k, v.slice()]));
           const c2 = cuoco.slice();
-          let ok = true;
+          let ok = true, pasto = 0;
           for (const x of mobili) {
             const q = out[x.k];
             if (q.ce > q.cs) {
               if (maxSovrap(c2, q.cs + d, q.ce + d) >= mani()) { ok = false; break; }
               c2.push([q.cs + d, q.ce + d]);
+              pasto += Math.max(0, q.ce + d - Math.max(L, q.cs + d));
             }
             if (x.res) {
               const iv = r2[x.res] ??= [];
@@ -138,14 +173,19 @@
               iv.push([q.s + d, q.e + d]);
             }
           }
-          if (ok) { if (!best || d > best.d) best = { d, mk }; break; }
+          if (ok) {
+            const costo = (gap - d) + peso(mk) * d + pasto;
+            if (!best || costo < best.costo - 1 || (Math.abs(costo - best.costo) <= 1 && (d > best.d || (d === best.d && mk.size > best.mk.size)))) best = { d, mk, costo };
+            break;
+          }
         }
-        if (best && best.d === gap) break;
       }
       if (best) for (const k of best.mk) { const q = out[k]; q.s += best.d; q.e += best.d; q.cs += best.d; q.ce += best.d; }
     }
     return out;
   }
+
+  const allinea = (lista, out) => allineaBase(lista, out);
 
   // Avvia i passaggi passivi il più tardi possibile senza ritardare chi li segue
   // (es. il forno non resta acceso a vuoto).
@@ -176,7 +216,7 @@
   function migliore(lista, o = {}) {
     let seme = 7;
     const rnd = () => (seme = (seme * 16807) % 2147483647) / 2147483647;
-    const durata = out => Math.max(0, ...Object.values(out).map(q => q.e));
+    const durata = out => primaPortata(lista, out);
     let best = pianifica(lista, o), bd = durata(best);
     for (let i = 0; i < 40; i++) {
       const rumore = Object.fromEntries(lista.map(x => [x.k, 0.6 + rnd() * 0.8]));
@@ -187,6 +227,6 @@
     return best;
   }
 
-  const api = { CAP, passi, pianifica, migliore, allinea, giustoInTempo };
+  const api = { CAP, passi, pianifica, migliore, allinea, giustoInTempo, primaPortata };
   if (typeof module !== 'undefined') module.exports = api; else root.Plan = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

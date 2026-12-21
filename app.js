@@ -45,7 +45,30 @@ const colore = id => COLORI[Math.max(0, ricette().findIndex(r => r.id === id)) %
 // ---------- menu ----------
 // Un menu raccoglie le ricette scelte, con il suo piano, la sua spesa e la sua cottura.
 const menuAtt = () => (S.menu || []).find(m => m.id === S.menuAttivo) || null;
-const scelteMenu = M => M.ricette.map(x => ({ r: ricetta(x.id), porzioni: x.porzioni })).filter(x => x.r);
+// Portate. Il servizio raggruppa le portate in "uscite": il contorno esce con il secondo,
+// "altro" (salse, extra) con la prima uscita.
+const CORSI = [['antipasto', 'Antipasto', 'Antipasti'], ['primo', 'Primo', 'Primi'], ['secondo', 'Secondo', 'Secondi'], ['contorno', 'Contorno', 'Contorni'], ['dolce', 'Dolce', 'Dolci']];
+const CORSI_TUTTI = [...CORSI, ['altro', 'Altro (salse, extra)', 'Altro']];
+const USCITA = { antipasto: 0, altro: 0, primo: 1, secondo: 2, contorno: 2, dolce: 3 };
+const corsoDi = r => { const t = (r.tag || []).map(x => String(x).toLowerCase()); return (CORSI.find(([c]) => t.includes(c)) || ['altro'])[0]; };
+const corsoMenu = x => (USCITA[x.corso] != null ? x.corso : null) || corsoDi(ricetta(x.id) || {});
+const PAUSA_DEF = 20;
+const FRESCO = { secondo: 3, primo: 3, antipasto: 2, contorno: 1 }; // minuti tra un'uscita e la successiva, se non indicati
+// Le uscite del menu, in ordine: { u, nome, corsi, ids, off (secondi dopo la prima), pausa (minuti dalla precedente) }
+function servizio(M) {
+  const per = {};
+  for (const x of M.ricette) { if (!ricetta(x.id)) continue; const c = corsoMenu(x); (per[USCITA[c]] ||= { u: USCITA[c], corsi: new Set(), ids: [] }).corsi.add(c); per[USCITA[c]].ids.push(x.id); }
+  const usc = Object.values(per).sort((a, b) => a.u - b.u);
+  let off = 0;
+  usc.forEach((g, i) => {
+    const vere = CORSI.filter(([c]) => g.corsi.has(c)).map(([, uno]) => uno);
+    g.nome = vere.length ? vere.map((v, j) => j ? v.toLowerCase() : v).join(' e ') : 'In tavola';
+    g.pausa = i ? Math.min(180, Math.max(0, +(M.pause?.[g.u] ?? PAUSA_DEF))) : 0;
+    off += g.pausa * 60; g.off = off;
+  });
+  return usc;
+}
+const scelteMenu = M => { const usc = servizio(M); return M.ricette.map(x => ({ r: ricetta(x.id), porzioni: x.porzioni, corso: corsoMenu(x), fresco: FRESCO[corsoMenu(x)] || 0, off: usc.find(g => g.ids.includes(x.id))?.off || 0 })).filter(x => x.r); };
 const dataLunga = iso => { const [y, mo, d] = iso.split('-').map(Number); return new Date(y, mo - 1, d).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }); };
 const descMenu = m => (m.usaEGetta ? 'usa e getta' : m.data ? `${dataLunga(m.data)} alle ${m.ora || '20:00'}` : 'senza data') + ` · ${m.ricette.length} ${m.ricette.length === 1 ? 'piatto' : 'piatti'}`;
 function nuovoMenu({ nome, data, ora: oraM, usaEGetta, ricette: rs }) {
@@ -112,7 +135,7 @@ function mancanti(sel) {
 function pianoPer(sel, esclusi) {
   const lista = Plan.passi(sel, esclusi);
   const out = Plan.giustoInTempo(lista, Plan.allinea(lista, Plan.migliore(lista, { t0: 0 })));
-  return { lista, out, M: Math.max(0, ...Object.values(out).map(o => o.e)) };
+  return { lista, out, L: Plan.primaPortata(lista, out), M: Math.max(0, ...Object.values(out).map(o => o.e)) };
 }
 // Esegue fn con un'attrezzatura diversa, poi rimette quella vera.
 function conCap(over, fn) {
@@ -147,7 +170,7 @@ const unione = iv => { let t = 0, fine = -Infinity; for (const [a, b] of iv.slic
 // Cosa cambierebbe con un attrezzo in più o in meno, e con un aiuto in cucina.
 function impatto(P) {
   const C = corsie(P.lista, P.out), righe = [];
-  const prova = over => conCap(over, () => pianoPer(P.sel, P.esclusi).M) - P.M;
+  const prova = over => conCap(over, () => pianoPer(P.sel, P.esclusi).L) - P.L;
   for (const [a, ls] of Object.entries(C)) {
     const occ = unione(ls.flatMap(l => l.blocchi.map(b => [b.s, b.e])));
     if (ls[0].mano) { righe.push({ a, mano: true, occ, hai: S.attrezzi[a] || 0 }); continue; }
@@ -164,23 +187,51 @@ function impatto(P) {
 function calcolaPiano(mn) {
   const sel = scelteMenu(mn);
   const esclusi = new Set(Object.keys(mn.anticipo || {}).filter(k => mn.anticipo[k]));
-  const { lista, out, M } = pianoPer(sel, esclusi);
+  const { lista, out, M, L } = pianoPer(sel, esclusi);
   const mani = lista.reduce((a, x) => a + (out[x.k].ce - out[x.k].cs), 0);
   let inizio = Date.now(), avviso = '';
   if (mn.modo === 'target') {
     const [h, m] = (mn.ora || '20:00').split(':').map(Number);
     const [y, mo, dd] = (mn.data || oggiISO()).split('-').map(Number);
     const t = new Date(y, mo - 1, dd, h, m, 0, 0);
-    inizio = t.getTime() - M * 1000;
-    if (inizio < Date.now()) { avviso = `Per essere pronto ${quando(t.getTime())} avresti dovuto iniziare ${quando(inizio)}. Se inizi adesso sei pronto ${quando(Date.now() + M * 1000)}.`; inizio = Date.now(); }
+    inizio = t.getTime() - L * 1000;
+    if (inizio < Date.now()) { avviso = `Per portare in tavola la prima portata ${quando(t.getTime())} avresti dovuto iniziare ${quando(inizio)}. Se inizi adesso va in tavola ${quando(Date.now() + L * 1000)}.`; inizio = Date.now(); }
   }
-  return { sel, lista, out, M, mani, inizio, avviso, esclusi, manca: mancanti(sel) };
+  const P = { sel, lista, out, M, L, mani, inizio, avviso, esclusi, manca: mancanti(sel) };
+  P.uscite = uscite(mn, P);
+  P.attese = attese(P);
+  return P;
+}
+// Piatti pronti molto prima di andare in tavola: tra la fine dell'ultima cottura (più i
+// passaggi che la seguono, come riposo e impiattamento) e l'uscita della portata.
+// { r, g (secondi di anticipo), fine (fine cottura), attrezzo }
+function attese(P) {
+  const out = [];
+  for (const { r, off } of P.sel) {
+    const ps = P.lista.filter(x => x.r.id === r.id), cot = ps.filter(x => x.res && x.dopo.length).sort((a, b) => P.out[b.k].e - P.out[a.k].e)[0];
+    if (!cot) continue;
+    const fine = P.out[cot.k].e, dopo = ps.filter(x => P.out[x.k].s >= fine - 1).reduce((t, x) => t + x.dur, 0);
+    const g = P.L + off - fine - dopo;
+    if (g >= 600) out.push({ r, g, fine, attrezzo: cot.res });
+  }
+  return out;
+}
+// Per ogni uscita: quando va in tavola e, finché non esce la successiva, quanto puoi stare
+// seduto a mangiare e quanto devi stare in cucina (passaggi con le mani occupate).
+function uscite(mn, P) {
+  const usc = servizio(mn);
+  return usc.map((g, i) => {
+    const s = P.L + g.off, e = i + 1 < usc.length ? P.L + usc[i + 1].off : Math.max(s + PAUSA_DEF * 60, P.M);
+    const dentro = P.lista.map(x => ({ x, a: Math.max(s, P.out[x.k].cs), b: Math.min(e, P.out[x.k].ce) })).filter(y => y.b - y.a >= 30);
+    const cucina = unione(dentro.map(y => [y.a, y.b]));
+    return { ...g, s, e, cucina, seduto: Math.max(0, e - s - cucina), passi: dentro.sort((a, b) => a.a - b.a).map(y => y.x) };
+  });
 }
 
 // ---------- sessione di cucina ----------
 function sessioneLista() {
   const ses = S.sessione;
-  const sel = ses.ricette.map(x => ({ r: ricetta(x.id), porzioni: x.porzioni })).filter(x => x.r);
+  const sel = ses.ricette.map(x => ({ r: ricetta(x.id), porzioni: x.porzioni, off: x.off || 0 })).filter(x => x.r);
   return Plan.passi(sel, new Set(ses.anticipati));
 }
 function ripianifica() {
@@ -203,7 +254,10 @@ function ripianifica() {
   const fatto = k => !ses.passi[k] || ses.passi[k].stato === 'fatto' || ses.anticipati.includes(k);
   for (const x of daFare) {
     const blocca = (succ[x.k] || []).some(y => y.dopo.length > 1 && y.dopo.every(d => d === x.k || fatto(d)));
-    minimo[x.k] = x.tipo === 'attivo' || x.dopo.length || blocca ? ses.inizio / 1000 : ses.passi[x.k].ps / 1000;
+    // le cotture dei piatti che vanno in tavola più tardi (il secondo appena sfornato) partono
+    // all'ora prevista, così non sono pronte troppo presto
+    minimo[x.k] = x.tipo === 'passivo' && x.off > 0 ? ses.passi[x.k].ps / 1000
+      : x.tipo === 'attivo' || x.dopo.length || blocca ? ses.inizio / 1000 : ses.passi[x.k].ps / 1000;
   }
   const out = Plan.pianifica(daFare, { t0: now, fissi, minimo });
   return { lista, out, fissi, daFare };
@@ -225,7 +279,7 @@ function cambiaStato(k, v) {
 function avviaSessione(P, M) {
   const passi = {};
   for (const x of P.lista) passi[x.k] = { stato: 'da fare', ps: P.inizio + P.out[x.k].s * 1000, pe: P.inizio + P.out[x.k].e * 1000 };
-  S.sessione = { menu: M.id, avviata: Date.now(), inizio: P.inizio, fine: P.inizio + P.M * 1000, ricette: P.sel.map(x => ({ id: x.r.id, porzioni: x.porzioni })), anticipati: [...P.esclusi], passi };
+  S.sessione = { menu: M.id, avviata: Date.now(), inizio: P.inizio, fine: P.inizio + P.M * 1000, ricette: P.sel.map(x => ({ id: x.r.id, porzioni: x.porzioni, off: x.off })), anticipati: [...P.esclusi], passi };
   avvisi = []; salva();
   sbloccaAudio();
   location.hash = 'cucina'; mostra();
@@ -323,6 +377,23 @@ function barraSelezione() {
   </div></div>`;
 }
 
+// Il servizio: quando esce ogni portata, la pausa prima della successiva e se puoi sederti.
+function servizioHtml(P) {
+  if (!P.uscite.length) return '';
+  const riga = (u, i) => {
+    const t = ora(P.inizio + u.s * 1000), fin = u.e - u.s, tutto = u.cucina < 60, mai = u.seduto < 60;
+    const cosa = u.passi.map(x => x.p.titolo);
+    const stato = mai ? `<b class="no">Resti in cucina</b>: ${esc(cosa.join(', '))}.`
+      : tutto ? `<b class="si">Puoi sederti</b> per ${durata(fin)}.`
+      : `<b class="si">Seduto ${durata(u.seduto)}</b>, <b class="no">in cucina ${durata(u.cucina)}</b>: ${esc(cosa.join(', '))}.`;
+    return `${i ? `<li class="pausa"><label>Dopo <input type="number" inputmode="numeric" min="0" max="180" step="5" data-pausa="${u.u}" value="${u.pausa}" aria-label="Minuti tra la portata precedente e ${esc(u.nome)}"> min</label></li>` : ''}
+    <li><time>${t}</time><span><b>${esc(u.nome)}</b> in tavola<small>${u.ids.map(id => esc(ricetta(id)?.titolo)).join(', ')}</small><span class="sed">${stato}</span></span></li>`;
+  };
+  return `<h2>Il servizio</h2>
+  <p class="lead">Ogni piatto è pronto quando esce la sua portata: un secondo al forno viene sfornato giusto in tempo. Cambia i minuti tra una portata e l'altra, e la portata di ogni piatto nell'elenco qui sopra.</p>
+  <ol class="serv">${P.uscite.map(riga).join('')}</ol>`;
+}
+
 function pianoHtml(mn, P) {
   if (!P.sel.length) return '<p class="lead">Questo menu non ha piatti: aggiungili dalla scheda <a href="#ricette">Ricette</a>.</p>';
   const ant = P.sel.flatMap(({ r }) => r.passaggi.filter(p => p.anticipabile).map(p => ({ r, p, k: r.id + ':' + p.id })));
@@ -355,14 +426,15 @@ function pianoHtml(mn, P) {
     return `<span class="bar ${x.tipo === 'passivo' && !cuoco ? 'pas' : ''}" style="left:${pc(s)};width:${pc(e - s)};--c:${colore(x.r.id)}" title="${esc(x.r.titolo)}: ${esc(x.p.titolo)} (${durata(e - s)})"></span>`;
   };
   return `
-  <h2 class="pronto">Pronto ${quando(P.inizio + P.M * 1000)}</h2>
+  <h2 class="pronto">${P.uscite.length > 1 ? 'Prima portata in tavola' : 'In tavola'} ${quando(P.inizio + P.L * 1000)}</h2>
   <div class="opts">
     <label class="tog"><input type="radio" name="modo" value="ora" ${mn.modo !== 'target' ? 'checked' : ''}> Inizio adesso</label>
-    <label class="tog"><input type="radio" name="modo" value="target" ${mn.modo === 'target' ? 'checked' : ''}> Voglio essere pronto il</label>
+    <label class="tog"><input type="radio" name="modo" value="target" ${mn.modo === 'target' ? 'checked' : ''}> Prima portata in tavola il</label>
     <span class="when"><input type="date" id="targetData" value="${esc(mn.data || oggiISO())}" min="${oggiISO()}" ${mn.modo === 'target' ? '' : 'disabled'} aria-label="Giorno in cui vuoi essere pronto">
     <input type="time" id="target" value="${esc(mn.ora || '20:00')}" ${mn.modo === 'target' ? '' : 'disabled'} aria-label="Ora in cui vuoi essere pronto"></span>
   </div>
   ${P.avviso ? `<p class="warn">${esc(P.avviso)}</p>` : ''}
+  ${P.attese.map(a => `<p class="warn"><b>${esc(a.r.titolo)}</b> finisce di cuocere alle ${ora(P.inizio + a.fine * 1000)}, ${durata(a.g)} prima del necessario, perché l'attrezzo (${esc(NOME_ATT[a.attrezzo] || a.attrezzo)}) serve a un altro piatto. Con un attrezzo in più, o spostando un piatto in un'altra portata, uscirebbe appena fatto.</p>`).join('')}
   ${Object.keys(P.manca).length ? `<p class="warn">Per questo menu ti manca: ${Object.entries(P.manca).map(([a, rs]) => `<b>${esc(NOME_ATT[a])}</b> (${rs.map(esc).join(', ')})`).join('; ')}. Il piano lo conta come se ne avessi uno: aggiorna l'attrezzatura qui sotto se ce l'hai.</p>` : ''}
   <details id="att" ${aperti.att ? 'open' : ''}><summary>La tua attrezzatura: ${ATTREZZI.filter(([id]) => S.attrezzi[id]).map(([id, n, , uno]) => S.attrezzi[id] === 1 ? `1 ${esc(uno)}` : `${S.attrezzi[id]} ${esc(n.replace(/ \(.*\)/, '').toLowerCase())}`).join(', ') || 'niente'}</summary>
     <ul class="att">${ATTREZZI.map(([id, n]) => `<li><span>${esc(n)}</span><div class="por"><button data-att="${id}" data-d="-1" aria-label="Meno ${esc(n)}">−</button><b>${S.attrezzi[id]}</b><button data-att="${id}" data-d="1" aria-label="Più ${esc(n)}">+</button></div></li>`).join('')}</ul>
@@ -370,9 +442,11 @@ function pianoHtml(mn, P) {
   </details>
   <div class="kpi">
     <div><b>${ora(P.inizio)}</b><span>inizi${giorno(P.inizio) ? ' · ' + giorno(P.inizio) : ''}</span></div>
-    <div><b>${durata(P.M)}</b><span>dall'inizio alla fine</span></div>
+    <div><b>${durata(P.L)}</b><span>prima di andare a tavola</span></div>
     <div><b>${durata(P.mani)}</b><span>con le mani occupate</span></div>
+    ${P.uscite.length > 1 ? `<div><b>${durata(P.uscite.reduce((a, u) => a + u.seduto, 0))}</b><span>seduto a tavola</span></div>` : ''}
   </div>
+  ${servizioHtml(P)}
   <h2>Cosa cambia con la tua attrezzatura</h2>
   <p class="big-line">${collo ? `Ti ${collo.nome === 'le tue mani' || collo.nome === 'il numero di fuochi' ? (collo.nome === 'le tue mani' ? 'rallentano' : 'rallenta') : 'rallenta'} soprattutto ${esc(collo.nome)}: ${esc(collo.cosa)} saresti pronto ${durata(-collo.d)} prima.` : 'Nessun attrezzo in più ti farebbe finire prima: comandano i tempi di cottura.'}</p>
   <ul class="imp-l">
@@ -385,12 +459,13 @@ function pianoHtml(mn, P) {
   </div>
   <div class="tl" role="img" aria-label="Linea del tempo dei passaggi">
     <div class="row"><span class="lab">Tu</span><div class="track">${righe.map(({ x, o }) => barra(x, o, true)).join('')}</div></div>
+    <div class="row"><span class="lab">A tavola</span><div class="track">${P.uscite.map(u => `<span class="bar tav" style="left:${pc(u.s)};width:${pc(Math.max(u.e - u.s, M / 200))}" title="${esc(u.nome)} in tavola alle ${ora(P.inizio + u.s * 1000)}"></span>`).join('')}</div></div>
     ${S.vistaTl === 'attrezzo'
       ? Object.entries(I.C).flatMap(([a, ls]) => ls.map((l, i) => `<div class="row"><span class="lab">${esc(nomeCorsia(a, i, ls.length))}</span><div class="track">${blocchiBar(a, l)}</div></div>`)).join('')
       : P.sel.map(({ r }) => `<div class="row"><span class="lab" style="color:${colore(r.id)}">${esc(r.titolo)}</span><div class="track">${righe.filter(y => y.x.r.id === r.id).map(({ x, o }) => barra(x, o, false)).join('')}</div></div>`).join('')}
     <div class="row axis"><span class="lab"></span><div class="track">${tacche.map(t => `<span class="tick" style="left:${pc(t)}">${ora(P.inizio + t * 1000)}</span>`).join('')}</div></div>
   </div>
-  <p class="legend"><span class="sw"></span> mani occupate <span class="sw pas"></span> va da solo${S.vistaTl === 'attrezzo' ? ' · il colore indica la ricetta' : ''}</p>
+  <p class="legend"><span class="sw"></span> mani occupate <span class="sw pas"></span> va da solo <span class="sw tav"></span> a tavola${S.vistaTl === 'attrezzo' ? ' · il colore indica la ricetta' : ''}</p>
   <h2>Quando serve ogni attrezzo</h2>
   <ul class="quando">${Object.entries(I.C).flatMap(([a, ls]) => ls.flatMap((l, i) => l.blocchi.map(b => ({ a, i, n: ls.length, b })))).sort((x, y) => x.b.s - y.b.s).map(({ a, i, n, b }) => `<li style="--c:${colore(b.rid)}"><time>${ora(P.inizio + b.s * 1000)}–${ora(P.inizio + b.e * 1000)}</time><span><b>${esc(nomeCorsia(a, i, n))}</b> · ${durata(b.e - b.s)}${b.temp ? ' · ' + esc(b.temp) + ' °C' : ''}<small>${esc(ricetta(b.rid)?.titolo)}: ${esc(b.passi.join(', '))}</small></span></li>`).join('')}</ul>
   ${ant.length ? `<h2>Si può fare prima</h2><ul class="ant">${ant.map(({ r, p, k }) => `<li><label class="tog"><input type="checkbox" data-ant="${esc(k)}" ${mn.anticipo[k] ? 'checked' : ''}> <span><b>${esc(p.titolo)}</b> (${esc(r.titolo)}) · fino a ${esc(p.anticipabile.ore)} h prima, cioè da ${quando(P.inizio - (+p.anticipabile.ore || 0) * 3600000)}. ${esc(p.anticipabile.come || '')}</span></label></li>`).join('')}</ul>` : ''}
@@ -427,8 +502,6 @@ function spesaHtml(M) {
 }
 
 // ---------- locandine (immagini PNG disegnate su canvas) ----------
-const CORSI = [['antipasto', 'Antipasto', 'Antipasti'], ['primo', 'Primo', 'Primi'], ['secondo', 'Secondo', 'Secondi'], ['contorno', 'Contorno', 'Contorni'], ['dolce', 'Dolce', 'Dolci']];
-const corsoDi = r => { const t = (r.tag || []).map(x => String(x).toLowerCase()); return (CORSI.find(([c]) => t.includes(c)) || ['altro'])[0]; };
 const FNT = (w, px) => `${w} ${px}px "Plus Jakarta Sans", system-ui, sans-serif`;
 // accorcia con i puntini se il testo non entra nella larghezza
 function taglia(ctx, testo, larg) {
@@ -448,7 +521,7 @@ function aCapo(ctx, testo, larg) {
 }
 async function caricaFont() { try { await Promise.all(['400', '600', '800'].map(w => document.fonts.load(FNT(w, 40)))); } catch (e) { } }
 function quandoMenu(M, P) {
-  const fine = P.inizio + P.M * 1000;
+  const fine = P.inizio + P.L * 1000;
   return M.data ? `${dataLunga(M.data)} · ore ${M.ora || '20:00'}` : `${new Date(fine).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })} · ore ${ora(fine)}`;
 }
 
@@ -461,7 +534,7 @@ async function locandinaInvitati(M) {
   // una fila di "piatti" nei colori delle ricette, in alto a destra, sopra il titolo
   sel.slice(0, 6).forEach(({ r }, i) => { x.fillStyle = colore(r.id); x.beginPath(); x.arc(W - pad - 46 - i * 84, 118, 42, 0, Math.PI * 2); x.fill(); x.strokeStyle = '#151515'; x.lineWidth = 6; x.stroke(); });
   x.globalAlpha = 1;
-  const gruppi = [...CORSI, ['altro', 'Altro', 'Altro']].map(([c, uno, piu]) => ({ nome: '', uno, piu, piatti: sel.filter(({ r }) => corsoDi(r) === c) })).filter(g => g.piatti.length);
+  const gruppi = CORSI_TUTTI.map(([c, uno, piu]) => ({ nome: '', uno: c === 'altro' ? 'Per accompagnare' : uno, piu: c === 'altro' ? 'Per accompagnare' : piu, piatti: sel.filter(x => x.corso === c) })).filter(g => g.piatti.length);
   const comuni = DIETE.filter(d => sel.length && sel.every(({ r }) => dieteDi(r).has(d)));
   // impagina con una scala che si riduce finché tutto entra
   const impagina = (k, disegna) => {
@@ -501,7 +574,9 @@ async function locandinaInvitati(M) {
 // Programma della serata: orari e passaggi, per chi cucina.
 async function locandinaProgramma(M) {
   await caricaFont();
-  const P = calcolaPiano(M), righe = P.lista.map(z => ({ z, o: P.out[z.k] })).sort((a, b) => a.o.s - b.o.s);
+  const P = calcolaPiano(M);
+  // passaggi e uscite delle portate, in ordine di tempo (a parità d'ora prima il passaggio)
+  const righe = [...P.lista.map(z => ({ z, o: P.out[z.k], t: P.out[z.k].s, n: 0 })), ...(P.uscite.length > 1 || P.uscite.length && P.lista.length ? P.uscite.map(u => ({ u, t: u.s, n: 1 })) : [])].sort((a, b) => a.t - b.t || a.n - b.n);
   const ant = scelteMenu(M).flatMap(({ r }) => r.passaggi.filter(p => M.anticipo?.[r.id + ':' + p.id]).map(p => ({ r, p })));
   const W = 1080, pad = 80, rh = 66, testa = 370, hAnt = ant.length ? 90 + ant.length * 50 : 0;
   const H = testa + hAnt + 90 + righe.length * rh + 120;
@@ -511,7 +586,7 @@ async function locandinaProgramma(M) {
   x.fillStyle = '#6b6b70'; x.font = FNT(600, 28); x.fillText('Programma', pad, 110);
   x.fillStyle = '#151515'; x.font = FNT(800, 76); x.fillText(aCapo(x, M.nome, W - pad * 2)[0] || '', pad, 195);
   x.font = FNT(600, 32); x.fillStyle = '#c2401f';
-  x.fillText(`Si parte ${quando(P.inizio)} · in tavola ${quando(P.inizio + P.M * 1000)}`, pad, 255);
+  x.fillText(`Si parte ${quando(P.inizio)} · ${P.uscite.length > 1 ? 'prima portata' : 'in tavola'} ${quando(P.inizio + P.L * 1000)}`, pad, 255);
   x.font = FNT(400, 24); x.fillStyle = '#6b6b70';
   x.fillText(`${durata(P.M)} in tutto, di cui ${durata(P.mani)} con le mani occupate`, pad, 300);
   x.fillText('● mani occupate     ○ va da solo', pad, 338);
@@ -522,8 +597,18 @@ async function locandinaProgramma(M) {
     y += 10;
   }
   x.font = FNT(800, 32); x.fillStyle = '#151515'; x.fillText('Il giorno stesso', pad, y + 30); y += 90;
-  righe.forEach(({ z, o }, i) => {
-    if (i % 2 === 0) { x.fillStyle = '#ebe9e3'; x.beginPath(); x.roundRect(pad - 20, y - 44, W - pad * 2 + 40, rh, 14); x.fill(); }
+  let pari = 0;
+  righe.forEach(({ z, o, u }) => {
+    if (u) {
+      // uscita di una portata: riga scura, con il tempo da seduto o in cucina fino alla successiva
+      x.fillStyle = '#151515'; x.beginPath(); x.roundRect(pad - 20, y - 46, W - pad * 2 + 40, rh + 4, 16); x.fill();
+      x.font = FNT(800, 28); x.fillStyle = '#fff'; x.fillText(ora(P.inizio + u.s * 1000), pad, y);
+      const nota = u.seduto < 60 ? 'resti in cucina' : u.cucina < 60 ? `seduto ${durata(u.e - u.s)}` : `seduto ${durata(u.seduto)} · cucina ${durata(u.cucina)}`;
+      x.font = FNT(600, 22); x.fillStyle = u.seduto < 60 ? '#ffb199' : '#8fe3b5'; x.textAlign = 'right'; x.fillText(nota, W - pad, y); const ln = x.measureText(nota).width; x.textAlign = 'left';
+      x.font = FNT(800, 28); x.fillStyle = '#fff'; x.fillText(taglia(x, 'In tavola · ' + u.nome, W - pad - ln - 30 - (pad + 150)), pad + 150, y);
+      y += rh; pari = 0; return;
+    }
+    if (pari++ % 2 === 0) { x.fillStyle = '#ebe9e3'; x.beginPath(); x.roundRect(pad - 20, y - 44, W - pad * 2 + 40, rh, 14); x.fill(); }
     x.font = FNT(800, 28); x.fillStyle = '#151515'; x.fillText(ora(P.inizio + o.s * 1000), pad, y);
     x.fillStyle = colore(z.r.id); x.strokeStyle = colore(z.r.id); x.lineWidth = 4;
     x.beginPath(); x.arc(pad + 122, y - 10, 10, 0, Math.PI * 2); z.tipo === 'attivo' ? x.fill() : x.stroke();
@@ -575,7 +660,7 @@ function vMenu() {
   ${S.menu.length > 1 ? `<nav class="menus" aria-label="I tuoi menu">${S.menu.map(m => `<button data-mapri="${esc(m.id)}" class="${m.id === M.id ? 'on' : ''}"><b>${esc(m.nome)}</b><small>${esc(descMenu(m))}</small></button>`).join('')}</nav>` : ''}
   <h1>${esc(M.nome)}</h1>
   <p class="meta">${esc(descMenu(M))}${sesQui ? ' · <b>cottura in corso</b>' : ''}</p>
-  <ul class="piatti">${M.ricette.map(x => { const r = ricetta(x.id); return r ? `<li style="--c:${colore(r.id)}"><span>${esc(r.titolo)}</span><div class="por"><button data-mpor="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${x.porzioni}</b><button data-mpor="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div><button class="link" data-mrim="${esc(r.id)}">Togli</button></li>` : ''; }).join('')}</ul>
+  <ul class="piatti">${M.ricette.map(x => { const r = ricetta(x.id); return r ? `<li style="--c:${colore(r.id)}"><span>${esc(r.titolo)}</span><select data-mcorso="${esc(r.id)}" aria-label="Portata di ${esc(r.titolo)}">${CORSI_TUTTI.map(([c, uno]) => `<option value="${c}" ${corsoMenu(x) === c ? 'selected' : ''}>${esc(uno)}</option>`).join('')}</select><div class="por"><button data-mpor="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${x.porzioni}</b><button data-mpor="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div><button class="link" data-mrim="${esc(r.id)}">Togli</button></li>` : ''; }).join('')}</ul>
   ${M.ricette.length ? `<div class="loc"><button data-loc="invitati">Locandina per gli invitati</button><button data-loc="programma">Programma della serata</button></div>` : ''}
   <details id="medit" ${aperti.medit ? 'open' : ''}><summary>Modifica il menu</summary>
     <div class="form"><label>Nome <input id="mNome" value="${esc(M.nome)}" maxlength="60" autocomplete="off"></label>
@@ -837,6 +922,8 @@ document.addEventListener('change', e => {
   else if (t.id === 'nUeg') { for (const i of ['nNome', 'nData', 'nOra']) $('#' + i).disabled = t.checked; }
   else if (!M) return;
   else if (d.ant) { M.anticipo[d.ant] = t.checked; salva(); vMenu(); }
+  else if (d.mcorso) { const g = M.ricette.find(x => x.id === d.mcorso); if (g && USCITA[t.value] != null) { g.corso = t.value; salva(); vMenu(); } }
+  else if (d.pausa) { const v = Math.round(+t.value); if (Number.isFinite(v)) { M.pause = { ...(M.pause || {}), [d.pausa]: Math.min(180, Math.max(0, v)) }; salva(); vMenu(); } }
   else if (d.sp) { M.spesaOk[d.sp] = t.checked; salva(); t.closest('li').classList.toggle('ok', t.checked); }
   else if (t.name === 'modo') { M.modo = t.value; salva(); vMenu(); }
   else if (t.name === 'vtl') { S.vistaTl = t.value; salva(); vMenu(); }
