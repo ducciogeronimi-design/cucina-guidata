@@ -1551,6 +1551,8 @@ function importaDaIndirizzo() {
   return true;
 }
 addEventListener('hashchange', importaDaIndirizzo);
+// App installabile e usabile senza rete, solo sul sito pubblico (non dentro Claude né nell'APK)
+if ('serviceWorker' in navigator && /\.github\.io$/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => { });
 
 function importaHtml() {
   const tab = ['foto', 'sito', 'json'].includes(S.impTab) ? S.impTab : 'foto';
