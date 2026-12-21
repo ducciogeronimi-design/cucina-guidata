@@ -11,7 +11,11 @@
     "vigilia"
   ],
   "diete": [
-    "senza glutine"
+    "pescetariano"
+  ],
+  "allergeni": [
+    "pesce",
+    "uova"
   ],
   "conservazione": "La maionese si tiene un giorno in frigo, coperta; il pesce va servito appena sfornato.",
   "ingredienti": [

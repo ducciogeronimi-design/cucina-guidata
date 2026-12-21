@@ -10,8 +10,10 @@
   ],
   "diete": [
     "vegano",
-    "vegetariano",
-    "senza glutine"
+    "vegetariano"
+  ],
+  "allergeni": [
+    "solfiti"
   ],
   "conservazione": "In frigo, in un barattolo chiuso, 5-7 giorni.",
   "ingredienti": [

@@ -11,7 +11,14 @@
     "vigilia"
   ],
   "diete": [
-    "senza glutine"
+    "pescetariano"
+  ],
+  "allergeni": [
+    "molluschi",
+    "crostacei",
+    "sedano",
+    "solfiti",
+    "latte"
   ],
   "conservazione": "Il brodo si tiene un giorno in frigo; il risotto va servito appena fatto.",
   "ingredienti": [
