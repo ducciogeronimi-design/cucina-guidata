@@ -1,0 +1,79 @@
+# Costruisce l'APK Android di Cucina guidata a ogni aggiornamento dei file dell'app
+# e lo pubblica nella release "apk" del repository (APK di prova, firmato in modalità debug).
+name: APK Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['index.html', 'app.js', 'plan.js', 'tecniche.json', 'ricette/**', 'icone/**', '.github/workflows/apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Prepara i file dell'app
+        run: |
+          mkdir -p build/www
+          cp -r index.html app.js plan.js tecniche.json ricette icone build/www/
+
+      - name: Crea il progetto Android con Capacitor
+        working-directory: build
+        run: |
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "Cucina guidata" it.ducciogeronimi.cucinaguidata --web-dir www
+          npx cap add android
+          # vibrazione per gli avvisi dei timer e schermo acceso durante la cottura
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />#' android/app/src/main/AndroidManifest.xml
+          # icona dell'app
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            cp www/icone/icona-192.png android/app/src/main/res/mipmap-$d/ic_launcher.png
+            cp www/icone/icona-192.png android/app/src/main/res/mipmap-$d/ic_launcher_round.png
+            rm -f android/app/src/main/res/mipmap-$d/ic_launcher_foreground.png
+          done
+          npx cap sync android
+
+      - name: Compila l'APK
+        working-directory: build/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../../cucina-guidata.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cucina-guidata-apk
+          path: cucina-guidata.apk
+
+      - name: Pubblica nella release "apk"
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk
+          name: Cucina guidata · APK di prova
+          prerelease: true
+          files: cucina-guidata.apk
+          body: |
+            APK di prova di Cucina guidata, ricostruito a ogni aggiornamento dell'app.
+            Per installarlo sul telefono Android: scarica cucina-guidata.apk, aprilo e consenti l'installazione da questa fonte quando il telefono lo chiede.
+            È firmato in modalità debug: non è sul Play Store e Android può mostrare un avviso.
