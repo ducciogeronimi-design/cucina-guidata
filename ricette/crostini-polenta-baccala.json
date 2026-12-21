@@ -1,0 +1,262 @@
+{
+  "standard": "ricetta-guidata/0.1",
+  "id": "crostini-polenta-baccala",
+  "titolo": "Crostini di polenta con baccalà mantecato",
+  "descrizione": "Crostini di polenta tostati in forno con sopra il baccalà mantecato all'olio.",
+  "porzioni": 7,
+  "tag": [
+    "antipasto",
+    "pesce",
+    "senza glutine",
+    "vigilia"
+  ],
+  "diete": [
+    "senza glutine"
+  ],
+  "conservazione": "Polenta in teglia e baccalà mantecato si tengono 2 giorni in frigo, coperti; i crostini vanno tostati e farciti al momento.",
+  "ingredienti": [
+    {
+      "id": "farina",
+      "nome": "Farina di mais senza glutine",
+      "q": 250,
+      "u": "g",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "sale",
+      "nome": "Sale grosso",
+      "q": 10,
+      "u": "g",
+      "casa": "1 cucchiaino abbondante",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "baccala",
+      "nome": "Baccalà ammollato",
+      "q": 500,
+      "u": "g",
+      "reparto": "Carne e pesce"
+    },
+    {
+      "id": "latte",
+      "nome": "Latte",
+      "q": 500,
+      "u": "ml",
+      "reparto": "Latticini e uova"
+    },
+    {
+      "id": "aglio",
+      "nome": "Aglio",
+      "q": 1,
+      "u": "pz",
+      "casa": "1 spicchio",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "olio",
+      "nome": "Olio extravergine d'oliva",
+      "q": 210,
+      "u": "ml",
+      "reparto": "Salse e condimenti"
+    },
+    {
+      "id": "prezzemolo",
+      "nome": "Prezzemolo",
+      "q": 15,
+      "u": "g",
+      "casa": "un ciuffo",
+      "reparto": "Frutta e verdura"
+    }
+  ],
+  "passaggi": [
+    {
+      "id": "acqua",
+      "titolo": "Porta a bollore l'acqua",
+      "tipo": "passivo",
+      "durata": 600,
+      "avvio": 30,
+      "avvio_testo": "Metti sul fuoco una pentola con 1 litro d'acqua e il sale grosso.",
+      "risorsa": "fornello",
+      "ingredienti": [
+        "sale"
+      ],
+      "testo": "Aspetta che l'acqua bolla forte."
+    },
+    {
+      "id": "polenta",
+      "titolo": "Cuoci la polenta",
+      "tipo": "passivo",
+      "durata": 2400,
+      "avvio": 90,
+      "avvio_testo": "Versa la farina a pioggia mescolando con la frusta.",
+      "dopo": [
+        "acqua"
+      ],
+      "risorsa": "fornello",
+      "ingredienti": [
+        "farina"
+      ],
+      "testo": "Cuoci a fuoco basso finché la polenta si stacca dalle pareti.",
+      "controlli": [
+        {
+          "ogni": 300,
+          "testo": "Mescola la polenta"
+        }
+      ],
+      "anticipabile": {
+        "ore": 48,
+        "come": "Stesa in teglia, coperta, in frigo"
+      }
+    },
+    {
+      "id": "stendi",
+      "titolo": "Stendi la polenta in teglia",
+      "tipo": "attivo",
+      "durata": 180,
+      "dopo": [
+        "polenta"
+      ],
+      "ingredienti": [
+        "olio"
+      ],
+      "testo": "Versala in una teglia unta con un filo d'olio e livellala a circa 1 cm di spessore.",
+      "anticipabile": {
+        "ore": 48,
+        "come": "Coperta, in frigo"
+      }
+    },
+    {
+      "id": "rassoda",
+      "titolo": "Fai rassodare la polenta",
+      "tipo": "passivo",
+      "durata": 7200,
+      "avvio": 30,
+      "avvio_testo": "Copri la teglia e mettila in frigo.",
+      "dopo": [
+        "stendi"
+      ],
+      "testo": "Deve diventare soda e facile da tagliare.",
+      "anticipabile": {
+        "ore": 48,
+        "come": "Coperta, in frigo"
+      }
+    },
+    {
+      "id": "lessa",
+      "titolo": "Cuoci il baccalà nel latte",
+      "tipo": "passivo",
+      "durata": 1200,
+      "avvio": 45,
+      "avvio_testo": "Metti il baccalà a pezzi in pentola con il latte e lo spicchio d'aglio e porta a sobbollire.",
+      "risorsa": "fornello",
+      "ingredienti": [
+        "baccala",
+        "latte",
+        "aglio"
+      ],
+      "testo": "Deve sobbollire piano finché si sfalda con la forchetta.",
+      "anticipabile": {
+        "ore": 48,
+        "come": "Una volta mantecato, in frigo in un contenitore chiuso"
+      }
+    },
+    {
+      "id": "spina",
+      "titolo": "Spina e sbriciola il baccalà",
+      "tipo": "attivo",
+      "durata": 600,
+      "dopo": [
+        "lessa"
+      ],
+      "testo": "Scolalo tenendo un po' del latte, togli pelle e spine e sbriciolalo in una ciotola.",
+      "anticipabile": {
+        "ore": 48,
+        "come": "Una volta mantecato, in frigo in un contenitore chiuso"
+      }
+    },
+    {
+      "id": "trita",
+      "titolo": "Trita il prezzemolo",
+      "tipo": "attivo",
+      "durata": 120,
+      "tecnica": "trito",
+      "ingredienti": [
+        "prezzemolo"
+      ],
+      "testo": "Tritalo finemente."
+    },
+    {
+      "id": "manteca",
+      "titolo": "Manteca il baccalà",
+      "tipo": "attivo",
+      "durata": 600,
+      "dopo": [
+        "spina",
+        "trita"
+      ],
+      "ingredienti": [
+        "olio",
+        "prezzemolo"
+      ],
+      "testo": "Sbatti il baccalà con le fruste aggiungendo l'olio a filo, e un goccio del suo latte se serve, finché diventa una crema montata; unisci il prezzemolo.",
+      "anticipabile": {
+        "ore": 48,
+        "come": "In frigo in un contenitore chiuso; tiralo fuori mezz'ora prima"
+      }
+    },
+    {
+      "id": "preriscalda",
+      "titolo": "Preriscalda il forno",
+      "tipo": "passivo",
+      "durata": 600,
+      "avvio": 10,
+      "avvio_testo": "Accendi il forno a 220 °C, ventilato.",
+      "risorsa": "forno",
+      "temperatura": 220,
+      "tecnica": "preriscaldare",
+      "testo": "Aspetta che arrivi in temperatura."
+    },
+    {
+      "id": "taglia",
+      "titolo": "Taglia i crostini",
+      "tipo": "attivo",
+      "durata": 300,
+      "dopo": [
+        "rassoda"
+      ],
+      "testo": "Taglia la polenta in rettangoli di circa 4 per 6 cm e disponili su una placca con carta forno."
+    },
+    {
+      "id": "tosta",
+      "titolo": "Tosta i crostini",
+      "tipo": "passivo",
+      "durata": 900,
+      "avvio": 20,
+      "avvio_testo": "Inforna la placca.",
+      "dopo": [
+        "preriscalda",
+        "taglia"
+      ],
+      "risorsa": "forno",
+      "temperatura": 220,
+      "testo": "Devono diventare dorati e croccanti fuori.",
+      "controlli": [
+        {
+          "a": 480,
+          "testo": "Gira i crostini"
+        }
+      ]
+    },
+    {
+      "id": "componi",
+      "titolo": "Componi i crostini",
+      "tipo": "attivo",
+      "durata": 420,
+      "dopo": [
+        "tosta",
+        "manteca"
+      ],
+      "testo": "Metti un cucchiaio di baccalà su ogni crostino caldo e servi subito."
+    }
+  ]
+}

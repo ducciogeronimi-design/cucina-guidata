@@ -4,18 +4,77 @@
   "titolo": "Droga rossa",
   "descrizione": "Pomodorini arrostiti ad alta temperatura in agrodolce piccante, nati nel mondo del barbecue.",
   "porzioni": 4,
-  "tag": ["contorno", "forno"],
+  "tag": [
+    "contorno",
+    "forno"
+  ],
+  "diete": [],
   "conservazione": "In frigo, in un barattolo con il fondo di cottura e un filo d'olio, 4-5 giorni.",
   "fonte": "https://www.laforchettasullatlante.it/pomodorini-arrostiti-droga-rossa/",
   "ingredienti": [
-    { "id": "pomodorini", "nome": "Pomodorini ciliegino o datterino, con il rametto", "q": 500, "u": "g", "reparto": "Frutta e verdura" },
-    { "id": "olio", "nome": "Olio extravergine d'oliva", "q": 65, "u": "g", "casa": "5 cucchiai", "reparto": "Dispensa" },
-    { "id": "zucchero", "nome": "Zucchero di canna o moscovado", "q": 15, "u": "g", "casa": "1 cucchiaio colmo", "reparto": "Dispensa" },
-    { "id": "aceto", "nome": "Aceto di mele", "q": 5, "u": "ml", "casa": "1 cucchiaino", "reparto": "Dispensa" },
-    { "id": "tabasco", "nome": "Tabasco", "q": 5, "u": "g", "casa": "1 cucchiaino", "reparto": "Salse e condimenti" },
-    { "id": "worcestershire", "nome": "Salsa Worcestershire", "q": 5, "u": "g", "casa": "1 cucchiaino", "reparto": "Salse e condimenti" },
-    { "id": "sale", "nome": "Sale", "q": 3, "u": "g", "casa": "½ cucchiaino", "reparto": "Dispensa" },
-    { "id": "pepe", "nome": "Pepe nero", "q": 1, "u": "g", "casa": "¼ di cucchiaino", "reparto": "Dispensa" }
+    {
+      "id": "pomodorini",
+      "nome": "Pomodorini ciliegino o datterino, con il rametto",
+      "q": 500,
+      "u": "g",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "olio",
+      "nome": "Olio extravergine d'oliva",
+      "q": 65,
+      "u": "g",
+      "casa": "5 cucchiai",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "zucchero",
+      "nome": "Zucchero di canna o moscovado",
+      "q": 15,
+      "u": "g",
+      "casa": "1 cucchiaio colmo",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "aceto",
+      "nome": "Aceto di mele",
+      "q": 5,
+      "u": "ml",
+      "casa": "1 cucchiaino",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "tabasco",
+      "nome": "Tabasco",
+      "q": 5,
+      "u": "g",
+      "casa": "1 cucchiaino",
+      "reparto": "Salse e condimenti"
+    },
+    {
+      "id": "worcestershire",
+      "nome": "Salsa Worcestershire",
+      "q": 5,
+      "u": "g",
+      "casa": "1 cucchiaino",
+      "reparto": "Salse e condimenti"
+    },
+    {
+      "id": "sale",
+      "nome": "Sale",
+      "q": 3,
+      "u": "g",
+      "casa": "½ cucchiaino",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "pepe",
+      "nome": "Pepe nero",
+      "q": 1,
+      "u": "g",
+      "casa": "¼ di cucchiaino",
+      "reparto": "Dispensa"
+    }
   ],
   "passaggi": [
     {
@@ -35,18 +94,33 @@
       "titolo": "Lava e asciuga i pomodorini",
       "tipo": "attivo",
       "durata": 300,
-      "ingredienti": ["pomodorini"],
+      "ingredienti": [
+        "pomodorini"
+      ],
       "testo": "Lava i pomodorini lasciandoli attaccati al rametto e asciugali bene.",
-      "anticipabile": { "ore": 6, "come": "Lasciali asciutti a temperatura ambiente, non in frigo." }
+      "anticipabile": {
+        "ore": 6,
+        "come": "Lasciali asciutti a temperatura ambiente, non in frigo."
+      }
     },
     {
       "id": "condisci",
       "titolo": "Condisci in teglia",
       "tipo": "attivo",
       "durata": 300,
-      "dopo": ["lava"],
+      "dopo": [
+        "lava"
+      ],
       "tecnica": "arrosto-alto",
-      "ingredienti": ["olio", "zucchero", "aceto", "tabasco", "worcestershire", "sale", "pepe"],
+      "ingredienti": [
+        "olio",
+        "zucchero",
+        "aceto",
+        "tabasco",
+        "worcestershire",
+        "sale",
+        "pepe"
+      ],
       "testo": "Disponi i pomodorini in un solo strato nella teglia, aggiungi tutti i condimenti e mescola delicatamente con le mani."
     },
     {
@@ -55,14 +129,20 @@
       "tipo": "passivo",
       "durata": 2700,
       "avvio": 60,
-      "dopo": ["preriscalda", "condisci"],
+      "dopo": [
+        "preriscalda",
+        "condisci"
+      ],
       "risorsa": "forno",
       "temperatura": 240,
       "tecnica": "arrosto-alto",
       "avvio_testo": "Inforna la teglia.",
       "testo": "Sono pronti quando le bucce si spaccano e il fondo è lucido e caramellato.",
       "controlli": [
-        { "a": 1800, "testo": "Controlla: se il fondo scurisce troppo in fretta, abbassa un po' il forno." }
+        {
+          "a": 1800,
+          "testo": "Controlla: se il fondo scurisce troppo in fretta, abbassa un po' il forno."
+        }
       ]
     },
     {
@@ -71,7 +151,9 @@
       "tipo": "passivo",
       "durata": 600,
       "avvio": 30,
-      "dopo": ["arrostisci"],
+      "dopo": [
+        "arrostisci"
+      ],
       "avvio_testo": "Sforna la teglia e spegni il forno.",
       "testo": "Lascia intiepidire, poi elimina i rametti."
     }

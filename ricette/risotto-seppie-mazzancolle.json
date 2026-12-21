@@ -1,0 +1,289 @@
+{
+  "standard": "ricetta-guidata/0.1",
+  "id": "risotto-seppie-mazzancolle",
+  "titolo": "Risotto con seppie e mazzancolle",
+  "descrizione": "Risotto con seppie e mazzancolle, cotto nel brodo fatto con i loro gusci.",
+  "porzioni": 7,
+  "tag": [
+    "primo",
+    "pesce",
+    "senza glutine",
+    "vigilia"
+  ],
+  "diete": [
+    "senza glutine"
+  ],
+  "conservazione": "Il brodo si tiene un giorno in frigo; il risotto va servito appena fatto.",
+  "ingredienti": [
+    {
+      "id": "riso",
+      "nome": "Riso Carnaroli",
+      "q": 560,
+      "u": "g",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "seppie",
+      "nome": "Seppie",
+      "q": 1000,
+      "u": "g",
+      "casa": "intere, circa 700 g pulite",
+      "reparto": "Carne e pesce"
+    },
+    {
+      "id": "mazzancolle",
+      "nome": "Mazzancolle",
+      "q": 700,
+      "u": "g",
+      "casa": "con la testa",
+      "reparto": "Carne e pesce"
+    },
+    {
+      "id": "scalogno",
+      "nome": "Scalogno",
+      "q": 2,
+      "u": "pz",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "carota",
+      "nome": "Carota",
+      "q": 1,
+      "u": "pz",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "sedano",
+      "nome": "Sedano",
+      "q": 1,
+      "u": "pz",
+      "casa": "1 costa",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "cipolla",
+      "nome": "Cipolla bianca",
+      "q": 1,
+      "u": "pz",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "sale",
+      "nome": "Sale grosso",
+      "q": 10,
+      "u": "g",
+      "casa": "1 cucchiaino abbondante",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "vino",
+      "nome": "Vino bianco secco",
+      "q": 150,
+      "u": "ml",
+      "casa": "1 bicchiere",
+      "reparto": "Altro"
+    },
+    {
+      "id": "olio",
+      "nome": "Olio extravergine d'oliva",
+      "q": 60,
+      "u": "ml",
+      "reparto": "Salse e condimenti"
+    },
+    {
+      "id": "burro",
+      "nome": "Burro",
+      "q": 40,
+      "u": "g",
+      "reparto": "Latticini e uova"
+    },
+    {
+      "id": "prezzemolo",
+      "nome": "Prezzemolo",
+      "q": 15,
+      "u": "g",
+      "casa": "un ciuffo",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "limone",
+      "nome": "Limone",
+      "q": 1,
+      "u": "pz",
+      "reparto": "Frutta e verdura"
+    }
+  ],
+  "passaggi": [
+    {
+      "id": "sguscia",
+      "titolo": "Sguscia le mazzancolle",
+      "tipo": "attivo",
+      "durata": 900,
+      "ingredienti": [
+        "mazzancolle"
+      ],
+      "testo": "Togli teste e gusci e tienili da parte per il brodo; elimina il filo nero.",
+      "anticipabile": {
+        "ore": 12,
+        "come": "Code e gusci separati, coperti, in frigo"
+      }
+    },
+    {
+      "id": "seppie",
+      "titolo": "Pulisci e taglia le seppie",
+      "tipo": "attivo",
+      "durata": 900,
+      "ingredienti": [
+        "seppie"
+      ],
+      "testo": "Togli osso, occhi e becco, sciacquale e tagliale a striscioline.",
+      "anticipabile": {
+        "ore": 12,
+        "come": "Coperte, in frigo"
+      }
+    },
+    {
+      "id": "verdure",
+      "titolo": "Taglia le verdure del brodo",
+      "tipo": "attivo",
+      "durata": 180,
+      "ingredienti": [
+        "carota",
+        "sedano",
+        "cipolla"
+      ],
+      "testo": "Tagliale a pezzi grossi."
+    },
+    {
+      "id": "brodo",
+      "titolo": "Prepara il brodo di crostacei",
+      "tipo": "passivo",
+      "durata": 1800,
+      "avvio": 180,
+      "avvio_testo": "Rosola teste e gusci in pentola con un filo d'olio schiacciandoli, poi aggiungi verdure, sale e 2 litri d'acqua.",
+      "dopo": [
+        "sguscia",
+        "verdure"
+      ],
+      "risorsa": "fornello",
+      "ingredienti": [
+        "olio",
+        "carota",
+        "sedano",
+        "cipolla",
+        "sale"
+      ],
+      "testo": "Fai sobbollire a pentola semicoperta.",
+      "anticipabile": {
+        "ore": 24,
+        "come": "Filtrato, in frigo"
+      }
+    },
+    {
+      "id": "filtra",
+      "titolo": "Filtra il brodo",
+      "tipo": "attivo",
+      "durata": 180,
+      "dopo": [
+        "brodo"
+      ],
+      "risorsa": "fornello",
+      "testo": "Filtralo schiacciando bene i gusci e rimettilo sul fuoco basso per tenerlo caldo."
+    },
+    {
+      "id": "trita",
+      "titolo": "Trita scalogno e prezzemolo",
+      "tipo": "attivo",
+      "durata": 240,
+      "tecnica": "trito",
+      "ingredienti": [
+        "scalogno",
+        "prezzemolo"
+      ],
+      "testo": "Tritali finemente e tienili separati."
+    },
+    {
+      "id": "soffritto",
+      "titolo": "Cuoci le seppie con lo scalogno",
+      "tipo": "passivo",
+      "durata": 600,
+      "avvio": 90,
+      "avvio_testo": "In una casseruola larga scalda l'olio, fai appassire lo scalogno per un minuto e aggiungi le seppie.",
+      "dopo": [
+        "trita",
+        "seppie"
+      ],
+      "risorsa": "fornello",
+      "ingredienti": [
+        "olio",
+        "scalogno",
+        "seppie"
+      ],
+      "testo": "Cuoci a fuoco medio finché le seppie diventano tenere.",
+      "controlli": [
+        {
+          "ogni": 120,
+          "testo": "Mescola le seppie"
+        }
+      ]
+    },
+    {
+      "id": "tosta",
+      "titolo": "Tosta il riso e sfuma",
+      "tipo": "attivo",
+      "durata": 180,
+      "dopo": [
+        "soffritto"
+      ],
+      "risorsa": "fornello",
+      "tecnica": "deglassare",
+      "ingredienti": [
+        "riso",
+        "vino"
+      ],
+      "testo": "Aggiungi il riso e tostalo 2 minuti mescolando, poi sfuma con il vino finché evapora."
+    },
+    {
+      "id": "cuoci",
+      "titolo": "Cuoci il risotto",
+      "tipo": "passivo",
+      "durata": 1080,
+      "avvio": 30,
+      "avvio_testo": "Copri il riso con due mestoli di brodo caldo.",
+      "dopo": [
+        "tosta",
+        "filtra"
+      ],
+      "risorsa": "fornello",
+      "ingredienti": [
+        "mazzancolle"
+      ],
+      "testo": "Cuoci a fuoco medio aggiungendo brodo man mano che si asciuga.",
+      "controlli": [
+        {
+          "ogni": 120,
+          "testo": "Aggiungi un mestolo di brodo e mescola"
+        },
+        {
+          "a": 780,
+          "testo": "Aggiungi le code di mazzancolle"
+        }
+      ]
+    },
+    {
+      "id": "manteca",
+      "titolo": "Manteca il risotto",
+      "tipo": "attivo",
+      "durata": 120,
+      "dopo": [
+        "cuoci"
+      ],
+      "ingredienti": [
+        "burro",
+        "prezzemolo",
+        "limone"
+      ],
+      "testo": "Togli dal fuoco, aggiungi burro, prezzemolo e scorza grattugiata di limone, mescola con energia e lascia riposare un minuto coperto."
+    }
+  ]
+}

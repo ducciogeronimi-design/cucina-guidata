@@ -1,0 +1,148 @@
+{
+  "standard": "ricetta-guidata/0.1",
+  "id": "verdure-al-forno",
+  "titolo": "Verdure al forno",
+  "descrizione": "Verdure invernali arrosto con olio, sale e rosmarino.",
+  "porzioni": 7,
+  "tag": [
+    "contorno",
+    "verdure",
+    "senza glutine",
+    "vigilia"
+  ],
+  "diete": [
+    "vegano",
+    "vegetariano",
+    "senza glutine"
+  ],
+  "conservazione": "Si tengono 2 giorni in frigo; si riscaldano in forno.",
+  "ingredienti": [
+    {
+      "id": "patate",
+      "nome": "Patate",
+      "q": 800,
+      "u": "g",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "zucca",
+      "nome": "Zucca",
+      "q": 600,
+      "u": "g",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "finocchi",
+      "nome": "Finocchio",
+      "q": 2,
+      "u": "pz",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "carote",
+      "nome": "Carota",
+      "q": 3,
+      "u": "pz",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "cipolle",
+      "nome": "Cipolla rossa",
+      "q": 3,
+      "u": "pz",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "rosmarino",
+      "nome": "Rosmarino",
+      "q": 10,
+      "u": "g",
+      "casa": "2 rametti",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "olio",
+      "nome": "Olio extravergine d'oliva",
+      "q": 60,
+      "u": "ml",
+      "reparto": "Salse e condimenti"
+    },
+    {
+      "id": "sale",
+      "nome": "Sale grosso",
+      "q": 15,
+      "u": "g",
+      "casa": "1 cucchiaio raso",
+      "reparto": "Dispensa"
+    }
+  ],
+  "passaggi": [
+    {
+      "id": "preriscalda",
+      "titolo": "Preriscalda il forno",
+      "tipo": "passivo",
+      "durata": 900,
+      "avvio": 10,
+      "avvio_testo": "Accendi il forno a 200 °C, ventilato.",
+      "risorsa": "forno",
+      "temperatura": 200,
+      "tecnica": "preriscaldare",
+      "testo": "Aspetta che arrivi in temperatura."
+    },
+    {
+      "id": "taglia",
+      "titolo": "Taglia le verdure",
+      "tipo": "attivo",
+      "durata": 1200,
+      "ingredienti": [
+        "patate",
+        "zucca",
+        "finocchi",
+        "carote",
+        "cipolle"
+      ],
+      "testo": "Pela e taglia tutto a pezzi di grandezza simile, circa 3 cm.",
+      "anticipabile": {
+        "ore": 12,
+        "come": "Patate in acqua fredda, le altre verdure coperte in frigo"
+      }
+    },
+    {
+      "id": "condisci",
+      "titolo": "Condisci le verdure",
+      "tipo": "attivo",
+      "durata": 180,
+      "dopo": [
+        "taglia"
+      ],
+      "ingredienti": [
+        "olio",
+        "rosmarino",
+        "sale"
+      ],
+      "testo": "Mescolale in teglia con olio, sale e rosmarino e stendile in un solo strato."
+    },
+    {
+      "id": "cuoci",
+      "titolo": "Arrostisci le verdure",
+      "tipo": "passivo",
+      "durata": 2400,
+      "avvio": 20,
+      "avvio_testo": "Inforna la teglia.",
+      "dopo": [
+        "preriscalda",
+        "condisci"
+      ],
+      "risorsa": "forno",
+      "temperatura": 200,
+      "tecnica": "arrosto-alto",
+      "testo": "Devono essere tenere dentro e dorate sui bordi.",
+      "controlli": [
+        {
+          "a": 1200,
+          "testo": "Gira le verdure"
+        }
+      ]
+    }
+  ]
+}

@@ -4,14 +4,57 @@
   "titolo": "Cipolle caramellate",
   "descrizione": "Cottura lenta, pochi ingredienti, sapore pieno di cipolla.",
   "porzioni": 4,
-  "tag": ["contorno", "si conserva"],
+  "tag": [
+    "contorno",
+    "si conserva"
+  ],
+  "diete": [
+    "vegano",
+    "vegetariano",
+    "senza glutine"
+  ],
   "conservazione": "In frigo, in un barattolo chiuso, 5-7 giorni.",
   "ingredienti": [
-    { "id": "cipolle", "nome": "Cipolle bianche", "q": 1000, "u": "g", "reparto": "Frutta e verdura" },
-    { "id": "olio", "nome": "Olio extravergine d'oliva", "q": 25, "u": "g", "casa": "2 cucchiai", "reparto": "Dispensa" },
-    { "id": "sale", "nome": "Sale", "q": 3, "u": "g", "casa": "½ cucchiaino", "reparto": "Dispensa" },
-    { "id": "zucchero", "nome": "Zucchero di canna", "q": 4, "u": "g", "casa": "1 cucchiaino", "opzionale": true, "reparto": "Dispensa" },
-    { "id": "aceto", "nome": "Aceto di mele", "q": 15, "u": "ml", "casa": "1 cucchiaio", "reparto": "Dispensa" }
+    {
+      "id": "cipolle",
+      "nome": "Cipolle bianche",
+      "q": 1000,
+      "u": "g",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "olio",
+      "nome": "Olio extravergine d'oliva",
+      "q": 25,
+      "u": "g",
+      "casa": "2 cucchiai",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "sale",
+      "nome": "Sale",
+      "q": 3,
+      "u": "g",
+      "casa": "½ cucchiaino",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "zucchero",
+      "nome": "Zucchero di canna",
+      "q": 4,
+      "u": "g",
+      "casa": "1 cucchiaino",
+      "opzionale": true,
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "aceto",
+      "nome": "Aceto di mele",
+      "q": 15,
+      "u": "ml",
+      "casa": "1 cucchiaio",
+      "reparto": "Dispensa"
+    }
   ],
   "passaggi": [
     {
@@ -20,9 +63,14 @@
       "tipo": "attivo",
       "durata": 600,
       "tecnica": "taglio-mezzaluna",
-      "ingredienti": ["cipolle"],
+      "ingredienti": [
+        "cipolle"
+      ],
       "testo": "Taglia le cipolle a mezzelune sottili e regolari, circa 3-4 mm.",
-      "anticipabile": { "ore": 24, "come": "Tienile in un contenitore chiuso in frigo." }
+      "anticipabile": {
+        "ore": 24,
+        "come": "Tienile in un contenitore chiuso in frigo."
+      }
     },
     {
       "id": "appassisci",
@@ -30,9 +78,14 @@
       "tipo": "passivo",
       "durata": 600,
       "avvio": 60,
-      "dopo": ["affetta"],
+      "dopo": [
+        "affetta"
+      ],
       "risorsa": "fornello",
-      "ingredienti": ["olio", "sale"],
+      "ingredienti": [
+        "olio",
+        "sale"
+      ],
       "avvio_testo": "Scalda l'olio in una padella larga a fuoco medio-basso, aggiungi cipolle e sale, mescola e copri.",
       "testo": "Le cipolle si ammorbidiscono e rilasciano la loro acqua."
     },
@@ -42,15 +95,25 @@
       "tipo": "passivo",
       "durata": 2400,
       "avvio": 30,
-      "dopo": ["appassisci"],
+      "dopo": [
+        "appassisci"
+      ],
       "risorsa": "fornello",
       "tecnica": "caramellizzazione",
-      "ingredienti": ["zucchero"],
+      "ingredienti": [
+        "zucchero"
+      ],
       "avvio_testo": "Togli il coperchio e abbassa il fuoco al minimo.",
       "testo": "Devono diventare color nocciola.",
       "controlli": [
-        { "ogni": 300, "testo": "Mescola e gratta il fondo. Se attacca, aggiungi un goccio d'acqua." },
-        { "a": 1200, "testo": "Se usi lo zucchero, aggiungilo adesso." }
+        {
+          "ogni": 300,
+          "testo": "Mescola e gratta il fondo. Se attacca, aggiungi un goccio d'acqua."
+        },
+        {
+          "a": 1200,
+          "testo": "Se usi lo zucchero, aggiungilo adesso."
+        }
       ]
     },
     {
@@ -58,10 +121,14 @@
       "titolo": "Sfuma con l'aceto",
       "tipo": "attivo",
       "durata": 120,
-      "dopo": ["caramellizza"],
+      "dopo": [
+        "caramellizza"
+      ],
       "risorsa": "fornello",
       "tecnica": "deglassare",
-      "ingredienti": ["aceto"],
+      "ingredienti": [
+        "aceto"
+      ],
       "testo": "Versa l'aceto, gratta il fondo e lascia evaporare per un minuto. Spegni e regola di sale."
     }
   ]
