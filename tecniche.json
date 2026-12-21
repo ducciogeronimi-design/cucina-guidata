@@ -33,6 +33,34 @@
       }
     },
     {
+      "id": "trito",
+      "nome": "Tritare finemente (erbe, scalogno, aglio)",
+      "attrezzo": "Coltello da cuoco ben affilato o mezzaluna, tagliere asciutto",
+      "come": [
+        "Lava e asciuga bene le erbe: bagnate si schiacciano invece di tagliarsi.",
+        "Raccogli le foglie in un mucchietto compatto e tagliale grossolanamente.",
+        "Tieni ferma la punta del coltello sul tagliere con l'altra mano e muovi la lama a dondolo avanti e indietro sul mucchietto.",
+        "Raccogli il trito con il dorso della lama e ripassa finché è fine e uniforme."
+      ],
+      "perche": "Una lama affilata taglia senza schiacciare: le erbe restano verdi e profumate invece di annerire.",
+      "errori": [
+        "Erbe bagnate",
+        "Lama poco affilata che pesta il trito"
+      ],
+      "stato": "bozza",
+      "riconosci": {
+        "azioni": [
+          "trit"
+        ],
+        "ingredienti": []
+      },
+      "fonte": {
+        "titolo": "Tecniche di taglio",
+        "sito": "Zwilling (guida ai coltelli)",
+        "url": "https://www.zwilling.com/it/magazine/guida-ai-coltelli/cutting-techniques.html"
+      }
+    },
+    {
       "id": "caramellizzazione",
       "nome": "Caramellizzazione lenta",
       "attrezzo": "Padella larga, meglio in acciaio o ghisa",
