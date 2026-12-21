@@ -107,7 +107,9 @@ const allergeniDi = r => Array.isArray(r.allergeni) ? new Set(r.allergeni) : nul
 const senza = (r, a) => { const s = allergeniDi(r); return s ? !s.has(a) : a === 'glutine' && Array.isArray(r.diete) && r.diete.includes('senza glutine'); };
 const durataRicetta = r => { const l = Plan.passi([{ r }]); const o = Plan.pianifica(l, { t0: 0 }); return Math.max(0, ...Object.values(o).map(q => q.e)); };
 const TEMPI = [30, 60, 90];
-const MOSTRA = [['speciali', 'Speciali'], ['allergeni', 'Allergeni'], ['attrezzi', 'Attrezzi']];
+const MOSTRA = [['speciali', 'Speciali'], ['allergeni', 'Allergeni'], ['attrezzi', 'Attrezzi'], ['calorie', 'Calorie']];
+// calorie per porzione dichiarate nella ricetta (stima); null se mancano
+const kcalDi = r => typeof r.kcal === 'number' && r.kcal > 0 && r.kcal < 10000 ? Math.round(r.kcal) : null;
 const PORTATE_F = [['antipasto', 'Antipasti'], ['primo', 'Primi'], ['secondo', 'Secondi'], ['contorno', 'Contorni'], ['dolce', 'Dolci'], ['altro', 'Altro']];
 // filtri: { diete: [...], allergeni: [...] da escludere, tempo: minuti o 0, portate: [...] }
 const filtri = () => { const f = S.filtri || {}; return { diete: Array.isArray(f.diete) ? f.diete : [], allergeni: Array.isArray(f.allergeni) ? f.allergeni : [], tempo: TEMPI.includes(f.tempo) ? f.tempo : 0, portate: Array.isArray(f.portate) ? f.portate : [] }; };
@@ -127,6 +129,7 @@ function valida(r) {
   if (typeof r.porzioni !== 'number' || !(r.porzioni > 0)) err.push('"porzioni" deve essere un numero maggiore di zero.');
   if (!Array.isArray(r.ingredienti)) err.push('Manca l\'elenco "ingredienti".');
   if (r.diete != null && !(Array.isArray(r.diete) && r.diete.every(d => DIETE.includes(d) || d === 'senza glutine'))) err.push(`"diete" deve essere un elenco con questi valori: ${DIETE.join(', ')}.`);
+  if (r.kcal != null && !(typeof r.kcal === 'number' && r.kcal > 0 && r.kcal < 10000)) err.push('"kcal" deve essere un numero: le calorie stimate per porzione.');
   if (r.allergeni != null && !(Array.isArray(r.allergeni) && r.allergeni.every(a => ALL_ID.includes(a)))) err.push(`"allergeni" deve essere un elenco con questi valori: ${ALL_ID.join(', ')}.`);
   if (!Array.isArray(r.passaggi) || !r.passaggi.length) { err.push('Manca l\'elenco "passaggi".'); return err; }
   const ids = new Set(r.passaggi.map(p => p.id));
@@ -406,9 +409,10 @@ function vRicette() {
         <p class="meta">${esc(portataDi(r))}</p></div>
       <button class="chk" data-selb="${esc(r.id)}" role="checkbox" aria-checked="${on}" aria-label="Seleziona ${esc(r.titolo)}">✓</button></div>
       ${r.descrizione ? `<p class="desc">${esc(r.descrizione)}</p>` : ''}
-      ${mo.speciali || mo.allergeni || mo.attrezzi ? `<dl class="info">
+      ${mo.speciali || mo.allergeni || mo.attrezzi || mo.calorie ? `<dl class="info">
         ${mo.speciali ? `<dt>Speciali</dt><dd>${diete.length ? diete.map(esc).join(', ') : '—'}</dd>` : ''}
         ${mo.allergeni ? `<dt>Allergeni</dt><dd>${al ? (al.size ? ALLERGENI.filter(([a]) => al.has(a)).map(([, n]) => esc(n)).join(', ') : 'nessuno') : 'non indicati'}</dd>` : ''}
+        ${mo.calorie ? `<dt>Calorie</dt><dd>${kcalDi(r) ? `circa ${kcalDi(r)} kcal a porzione` : 'non indicate'}</dd>` : ''}
         ${mo.attrezzi ? `<dt>Attrezzi</dt><dd>${att.length ? att.map(a => S.attrezzi[a] ? esc(NOME_ATT[a]) : `<span class="miss">${esc(NOME_ATT[a])} (non ce l'hai)</span>`).join(', ') : '—'}</dd>` : ''}
       </dl>` : ''}
       ${on ? `<div class="cf"><span>Porzioni</span><div class="por"><button data-por="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${por}</b><button data-por="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div></div>` : ''}
@@ -755,6 +759,7 @@ function disegnaDettaglio(primo) {
     <dl class="info">
       <dt>Speciali</dt><dd>${diete.length ? diete.map(esc).join(', ') : '—'}</dd>
       <dt>Allergeni</dt><dd>${al ? (al.size ? ALLERGENI.filter(([a]) => al.has(a)).map(([, n]) => esc(n)).join(', ') : 'nessuno') : 'non indicati'}</dd>
+      <dt>Calorie</dt><dd>${kcalDi(r) ? `circa ${kcalDi(r)} kcal a porzione · ${Math.round(kcalDi(r) * pers / 10) * 10} kcal in tutto per ${pers}` : 'non indicate'}</dd>
       <dt>Attrezzi</dt><dd>${att.length ? att.map(a => S.attrezzi[a] ? esc(NOME_ATT[a]) : `<span class="miss">${esc(NOME_ATT[a])} (non ce l'hai)</span>`).join(', ') : '—'}</dd>
     </dl>
     <section><div class="det-s"><h3>Ingredienti</h3><div class="por" aria-label="Persone"><button data-detp="-1" aria-label="Una persona in meno">−</button><b>${pers}</b><button data-detp="1" aria-label="Una persona in più">+</button><span>${pers === 1 ? 'persona' : 'persone'}</span></div></div>
@@ -857,7 +862,7 @@ function vStandard() {
   ];
   $('#main').innerHTML = `
   <h1>Lo standard ricetta-guidata/0.1</h1>
-  <p class="lead">A livello di ricetta, oltre a titolo, porzioni e ingredienti, c'è <code>diete</code>: un elenco con "vegano", "vegetariano", "pescetariano" (vegano vale anche come vegetariano, vegetariano come pescetariano), e <code>allergeni</code>: l'elenco dei 14 allergeni di legge presenti (${ALL_ID.map(a => '"' + a + '"').join(', ')}). Un elenco vuoto vuol dire «nessuno». Si dichiarano a mano, perché dagli ingredienti non si può dedurre con sicurezza.</p>
+  <p class="lead">A livello di ricetta, oltre a titolo, porzioni e ingredienti, c'è <code>diete</code>: un elenco con "vegano", "vegetariano", "pescetariano" (vegano vale anche come vegetariano, vegetariano come pescetariano), e <code>allergeni</code>: l'elenco dei 14 allergeni di legge presenti (${ALL_ID.map(a => '"' + a + '"').join(', ')}). Un elenco vuoto vuol dire «nessuno». C'è anche <code>kcal</code>: le calorie stimate per porzione, contando solo quello che si mangia (non il sale della crosta, non il latte scartato). Si dichiarano a mano, perché dagli ingredienti non si può dedurre con sicurezza.</p>
   <p class="lead">Ogni ricetta è un file JSON. Il testo resta leggibile, ma ogni passaggio dice anche al programma se tiene occupate le mani, quanto dura, da cosa dipende e quale tecnica usa.</p>
   <table class="stack"><thead><tr><th>Campo del passaggio</th><th>A cosa serve</th></tr></thead><tbody>${campi.map(([a, b]) => `<tr><td><code>${a}</code></td><td>${b}</td></tr>`).join('')}</tbody></table>
   <h2>Le ricette in formato standard</h2>
