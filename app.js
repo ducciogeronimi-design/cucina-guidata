@@ -32,7 +32,11 @@ const giorno = ms => {
   return diff === 0 ? '' : diff === 1 ? 'domani' : d.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' });
 };
 const quando = ms => (giorno(ms) ? giorno(ms) + ' ' : '') + 'alle ' + ora(ms);
-const qta = (q, u) => { const n = q >= 100 ? Math.round(q / 5) * 5 : q >= 10 ? Math.round(q) : Math.round(q * 10) / 10; return `${String(n).replace('.', ',')} ${esc(u)}`; };
+// pezzi a mezze unità (1½ cipolla, non 1,6); grammi e millilitri arrotondati in modo leggibile
+const qta = (q, u) => {
+  if (u === 'pz') { const n = Math.max(0.5, Math.round(q * 2) / 2), int = Math.floor(n); return `${n % 1 ? (int ? int : '') + '½' : n} ${esc(u)}`; }
+  const n = q >= 100 ? Math.round(q / 5) * 5 : q >= 10 ? Math.round(q) : Math.round(q * 10) / 10; return `${String(n).replace('.', ',')} ${esc(u)}`;
+};
 
 function vuoto() { return { v: 1, sel: {}, menu: [], menuAttivo: null, sottoMenu: 'piano', attrezzi: {}, sessione: null, importate: [], init: false }; }
 function salva() { try { localStorage.setItem(CHIAVE, JSON.stringify(S)); } catch (e) { } }
@@ -720,6 +724,57 @@ function mostraLocandina(c, titolo) {
   ov.querySelector('#ovChiudi').focus();
 }
 
+// ---------- scheda completa di una ricetta (modale) ----------
+// Mostra tutti i dettagli e le quantità per il numero di persone scelto. Le persone scelte qui
+// restano come porzioni della ricetta (anche nella selezione, se è selezionata).
+let dettaglio = null;
+function porzDi(r) { return S.sel[r.id] || S.porz?.[r.id] || r.porzioni; }
+function apriRicetta(id) {
+  const r = ricetta(id); if (!r) return;
+  dettaglio = { id, ultimoFuoco: document.activeElement };
+  disegnaDettaglio(true);
+}
+function chiudiRicetta() {
+  const ov = $('#dettaglio'); if (ov) ov.remove();
+  document.body.style.overflow = '';
+  const f = dettaglio?.ultimoFuoco; dettaglio = null;
+  vRicette(); try { f?.focus?.(); } catch (e) { }
+}
+function disegnaDettaglio(primo) {
+  const r = ricetta(dettaglio?.id); if (!r) return;
+  const pers = porzDi(r), on = !!S.sel[r.id], al = allergeniDi(r), att = serveA(r);
+  const diete = [...DIETE.filter(d => dieteDi(r).has(d)).slice(0, 1), ...(senza(r, 'glutine') ? ['senza glutine'] : [])];
+  const portata = CORSI_TUTTI.find(x => x[0] === corsoDi(r))?.[1].replace(/ \(.*\)/, '');
+  const ingr = r.ingredienti.map(i => `<li><span>${esc(i.nome)}${i.opzionale ? ' <small>facoltativo</small>' : ''}</span><b>${typeof i.q === 'number' && i.q > 0 ? qta(i.q * pers / r.porzioni, i.u || '') : 'q.b.'}</b></li>`).join('');
+  let ov = $('#dettaglio');
+  if (!ov) { ov = document.createElement('div'); ov.id = 'dettaglio'; ov.className = 'overlay'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); document.body.appendChild(ov); document.body.style.overflow = 'hidden'; }
+  ov.setAttribute('aria-label', r.titolo);
+  ov.innerHTML = `<div class="ov-in det" style="--c:${colore(r.id)}">
+    <div class="det-h"><div><h2>${esc(r.titolo)}</h2><p class="meta">${esc(portata)} · ${durata(durataRicetta(r))} · ${r.passaggi.length} passaggi</p></div><button class="det-x" id="detChiudi" aria-label="Chiudi">×</button></div>
+    ${r.descrizione ? `<p>${esc(r.descrizione)}</p>` : ''}
+    <dl class="info">
+      <dt>Speciali</dt><dd>${diete.length ? diete.map(esc).join(', ') : '—'}</dd>
+      <dt>Allergeni</dt><dd>${al ? (al.size ? ALLERGENI.filter(([a]) => al.has(a)).map(([, n]) => esc(n)).join(', ') : 'nessuno') : 'non indicati'}</dd>
+      <dt>Attrezzi</dt><dd>${att.length ? att.map(a => S.attrezzi[a] ? esc(NOME_ATT[a]) : `<span class="miss">${esc(NOME_ATT[a])} (non ce l'hai)</span>`).join(', ') : '—'}</dd>
+    </dl>
+    <section><div class="det-s"><h3>Ingredienti</h3><div class="por" aria-label="Persone"><button data-detp="-1" aria-label="Una persona in meno">−</button><b>${pers}</b><button data-detp="1" aria-label="Una persona in più">+</button><span>${pers === 1 ? 'persona' : 'persone'}</span></div></div>
+      <ul class="ingr">${ingr}</ul>
+      ${pers !== r.porzioni ? `<p class="meta">La ricetta originale è per ${r.porzioni}: le quantità sono ricalcolate.</p>` : ''}</section>
+    <section><h3>Passaggi</h3><ol class="pass">${r.passaggi.map(p => `<li><div><b>${esc(p.titolo)}</b> <span class="meta">· ${durata(p.durata)}</span> ${badge(p)}${p.anticipabile ? ' <span class="b ant">anticipabile</span>' : ''}</div>${p.testo ? `<p>${esc(p.testo)}</p>` : ''}${tecnicheDi(p, r).map(t => tecnicaHtml(t, false, true)).join('')}</li>`).join('')}</ol></section>
+    ${r.fonte ? `<p class="meta">Fonte: ${urlSicuro(r.fonte.url || r.fonte) ? `<a href="${esc(r.fonte.url || r.fonte)}" target="_blank" rel="noopener noreferrer">${esc(r.fonte.titolo || r.fonte.url || r.fonte)}</a>` : esc(r.fonte.titolo || String(r.fonte))}</p>` : ''}
+    <div class="det-f"><button class="${on ? '' : 'pri'}" id="detSel">${on ? '✓ Selezionata · togli' : 'Seleziona per il menu'}</button></div>
+  </div>`;
+  ov.onclick = e => { if (e.target === ov) chiudiRicetta(); };
+  $('#detChiudi').onclick = chiudiRicetta;
+  $('#detSel').onclick = () => { if (S.sel[r.id]) delete S.sel[r.id]; else S.sel[r.id] = porzDi(r); salva(); disegnaDettaglio(); };
+  ov.querySelectorAll('[data-detp]').forEach(b => b.onclick = () => {
+    const n = Math.max(1, Math.min(99, pers + +b.dataset.detp));
+    if (S.sel[r.id]) S.sel[r.id] = n; S.porz = { ...(S.porz || {}), [r.id]: n }; salva(); disegnaDettaglio();
+  });
+  if (primo) $('#detChiudi').focus();
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && dettaglio) chiudiRicetta(); });
+
 // ---------- vista Menu ----------
 // Elenco dei piatti raggruppati per portata, nell'ordine del servizio, con le pause tra una
 // portata e l'altra. Si trascina ⠿ sulla portata per cambiarne l'ordine e ⠿ sul piatto per
@@ -975,11 +1030,7 @@ function tick() {
 // ---------- eventi ----------
 document.addEventListener('click', e => {
   const card = e.target.closest('.card[data-card]');
-  if (card && !e.target.closest('button, a, input, select, details, label')) {
-    const r = ricetta(card.dataset.card);
-    if (r) { if (S.sel[r.id]) delete S.sel[r.id]; else S.sel[r.id] = S.porz?.[r.id] || r.porzioni; salva(); vRicette(); }
-    return;
-  }
+  if (card && !e.target.closest('button, a, input, select, details, label')) { apriRicetta(card.dataset.card); return; }
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset, ses = S.sessione;
   const M = menuAtt();
