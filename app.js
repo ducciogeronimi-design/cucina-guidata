@@ -2,7 +2,7 @@
 const FILE = ['ricette/cipolle-caramellate.json', 'ricette/droga-rossa.json', 'ricette/crostini-polenta-baccala.json', 'ricette/risotto-seppie-mazzancolle.json', 'ricette/pesce-al-sale.json', 'ricette/verdure-al-forno.json'];
 const COLORI = ['#e8930c', '#ef4a36', '#3b6fe0', '#8a5cf6', '#1f9d66', '#e0457b'];
 const CHIAVE = 'cucina-poc-v1';
-const VISTE = ['ricette', 'menu', 'cucina', 'standard'];
+const VISTE = ['ricette', 'menu', 'cucina', 'attrezzi', 'standard'];
 const H = window.claude?.hot;
 // Attrezzatura: id usato nelle ricette, nome, quantità predefinita.
 const ATTREZZI = [
@@ -43,7 +43,18 @@ function salva() { try { localStorage.setItem(CHIAVE, JSON.stringify(S)); } catc
 function carica() { try { const d = JSON.parse(localStorage.getItem(CHIAVE)); if (d && d.v === 1) return d; } catch (e) { } return vuoto(); }
 
 // una ricetta importata con lo stesso id di una di base viene sostituita da quella di base
-const ricette = () => [...LIB.base, ...(S.importate || []).filter(r => !LIB.base.some(b => b.id === r.id))];
+// Le modifiche personali (S.mod[id] = { note, ingredienti }) si applicano sopra la ricetta:
+// valgono per spesa, piano e guida. L'originale resta intatto e si può ripristinare.
+const cacheMod = new Map();
+function conModifiche(r) {
+  const m = S.mod?.[r.id]; if (!m) return r;
+  const c = cacheMod.get(r.id);
+  if (c && c.r === r && c.m === m) return c.out;
+  const out = { ...r, ingredienti: Array.isArray(m.ingredienti) ? m.ingredienti : r.ingredienti, note: typeof m.note === 'string' ? m.note : '', modificata: Array.isArray(m.ingredienti) };
+  cacheMod.set(r.id, { r, m, out }); return out;
+}
+const originale = id => [...LIB.base, ...(S.importate || [])].find(r => r.id === id);
+const ricette = () => [...LIB.base, ...(S.importate || []).filter(r => !LIB.base.some(b => b.id === r.id))].map(conModifiche);
 const ricetta = id => ricette().find(r => r.id === id);
 const colore = id => COLORI[Math.max(0, ricette().findIndex(r => r.id === id)) % COLORI.length];
 // ---------- menu ----------
@@ -351,9 +362,10 @@ function nav() {
     ricette: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3"/>',
     menu: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     cucina: '<path d="M3 10.5h18M5 10.5V17a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-6.5M9.5 7c0-1.2 1.2-1.8 0-3.5M14.5 7c0-1.2 1.2-1.8 0-3.5"/>',
+    attrezzi: '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 21V3c-2 1.5-3 4-3 7s1 4 3 4"/>',
     standard: '<path d="M8.5 4C6.5 4 6 5 6 6.5v3c0 1.5-.8 2.5-2.5 2.5C5.2 12 6 13 6 14.5v3C6 19 6.5 20 8.5 20M15.5 4c2 0 2.5 1 2.5 2.5v3c0 1.5.8 2.5 2.5 2.5-1.7 0-2.5 1-2.5 2.5v3c0 1.5-.5 2.5-2.5 2.5"/>'
   };
-  $('#tabs').innerHTML = VISTE.map(x => `<a href="#${x}" class="${x === v ? 'on' : ''}" ${x === v ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICONE[x]}</svg><span>${{ ricette: 'Ricette', menu: 'Menu', cucina: 'Cucina', standard: 'Standard' }[x]}</span>${x === 'cucina' && S.sessione ? '<i class="dot" aria-label="cottura in corso"></i>' : ''}</a>`).join('');
+  $('#tabs').innerHTML = VISTE.map(x => `<a href="#${x}" class="${x === v ? 'on' : ''}" ${x === v ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICONE[x]}</svg><span>${{ ricette: 'Ricette', menu: 'Menu', cucina: 'Cucina', attrezzi: 'Attrezzi', standard: 'Standard' }[x]}</span>${x === 'cucina' && S.sessione ? '<i class="dot" aria-label="cottura in corso"></i>' : ''}</a>`).join('');
 }
 function vista() { const h = location.hash.slice(1); return VISTE.includes(h) ? h : (S.sessione ? 'cucina' : 'ricette'); }
 function mostra() {
@@ -361,7 +373,7 @@ function mostra() {
   const v = vista();
   if (v !== 'cucina') schermo(false);
   chiaveAdesso = '';
-  ({ ricette: vRicette, menu: vMenu, cucina: vCucina, standard: vStandard })[v]();
+  ({ ricette: vRicette, menu: vMenu, cucina: vCucina, attrezzi: vAttrezzi, standard: vStandard })[v]();
 }
 
 function badge(p) { return p.tipo === 'attivo' ? '<span class="b att">mani occupate</span>' : '<span class="b pas">va da solo</span>'; }
@@ -406,7 +418,7 @@ function vRicette() {
     return `
     <article class="card ${on ? 'sel' : ''}" style="--c:${colore(r.id)}" data-card="${esc(r.id)}">
       <div class="hd"><div class="tt"><h2>${esc(r.titolo)}</h2>
-        <p class="meta">${esc(portataDi(r))}</p></div>
+        <p class="meta">${esc(portataDi(r))}${r.modificata ? ' · ingredienti modificati' : ''}${r.note ? ' · con note' : ''}</p></div>
       <button class="chk" data-selb="${esc(r.id)}" role="checkbox" aria-checked="${on}" aria-label="Seleziona ${esc(r.titolo)}">✓</button></div>
       ${r.descrizione ? `<p class="desc">${esc(r.descrizione)}</p>` : ''}
       ${mo.speciali || mo.allergeni || mo.attrezzi || mo.calorie ? `<dl class="info">
@@ -515,10 +527,7 @@ function pianoHtml(mn, P) {
   ${P.avviso ? `<p class="warn">${esc(P.avviso)}</p>` : ''}
   ${P.attese.map(a => `<p class="warn"><b>${esc(a.r.titolo)}</b> finisce di cuocere alle ${ora(P.inizio + a.fine * 1000)}, ${durata(a.g)} prima del necessario, perché l'attrezzo (${esc(NOME_ATT[a.attrezzo] || a.attrezzo)}) serve a un altro piatto. Con un attrezzo in più, o spostando un piatto in un'altra portata, uscirebbe appena fatto.</p>`).join('')}
   ${Object.keys(P.manca).length ? `<p class="warn">Per questo menu ti manca: ${Object.entries(P.manca).map(([a, rs]) => `<b>${esc(NOME_ATT[a])}</b> (${rs.map(esc).join(', ')})`).join('; ')}. Il piano lo conta come se ne avessi uno: aggiorna l'attrezzatura qui sotto se ce l'hai.</p>` : ''}
-  <details id="att" ${aperti.att ? 'open' : ''}><summary>La tua attrezzatura: ${ATTREZZI.filter(([id]) => S.attrezzi[id]).map(([id, n, , uno]) => S.attrezzi[id] === 1 ? `1 ${esc(uno)}` : `${S.attrezzi[id]} ${esc(n.replace(/ \(.*\)/, '').toLowerCase())}`).join(', ') || 'niente'}</summary>
-    <ul class="att">${ATTREZZI.map(([id, n]) => `<li><span>${esc(n)}</span><div class="por"><button data-att="${id}" data-d="-1" aria-label="Meno ${esc(n)}">−</button><b>${S.attrezzi[id]}</b><button data-att="${id}" data-d="1" aria-label="Più ${esc(n)}">+</button></div></li>`).join('')}</ul>
-    <p class="meta">Il piano non usa lo stesso attrezzo per più cose di quanti ne hai. Resta salvato su questo dispositivo.</p>
-  </details>
+  <p class="attsum">La tua attrezzatura: ${ATTREZZI.filter(([id]) => S.attrezzi[id]).map(([id, n, , uno]) => S.attrezzi[id] === 1 ? `1 ${esc(uno)}` : `${S.attrezzi[id]} ${esc(n.replace(/ \(.*\)/, '').toLowerCase())}`).join(', ') || 'niente'} · <a href="#attrezzi">cambia</a></p>
   <div class="kpi">
     <div><b>${ora(P.inizio)}</b><span>inizi${giorno(P.inizio) ? ' · ' + giorno(P.inizio) : ''}</span></div>
     <div><b>${durata(P.L)}</b><span>prima di andare a tavola</span></div>
@@ -735,7 +744,7 @@ let dettaglio = null;
 function porzDi(r) { return S.sel[r.id] || S.porz?.[r.id] || r.porzioni; }
 function apriRicetta(id) {
   const r = ricetta(id); if (!r) return;
-  dettaglio = { id, ultimoFuoco: document.activeElement };
+  dettaglio = { id, ultimoFuoco: document.activeElement, modifica: false };
   disegnaDettaglio(true);
 }
 function chiudiRicetta() {
@@ -749,8 +758,13 @@ function disegnaDettaglio(primo) {
   const pers = porzDi(r), on = !!S.sel[r.id], al = allergeniDi(r), att = serveA(r);
   const diete = [...DIETE.filter(d => dieteDi(r).has(d)).slice(0, 1), ...(senza(r, 'glutine') ? ['senza glutine'] : [])];
   const portata = CORSI_TUTTI.find(x => x[0] === corsoDi(r))?.[1].replace(/ \(.*\)/, '');
-  const ingr = r.ingredienti.map(i => `<li><span>${esc(i.nome)}${i.opzionale ? ' <small>facoltativo</small>' : ''}</span><b>${typeof i.q === 'number' && i.q > 0 ? qta(i.q * pers / r.porzioni, i.u || '') : 'q.b.'}</b></li>`).join('');
+  const mod = !!dettaglio.modifica;
+  const ingr = mod
+    ? r.ingredienti.map((i, k) => `<li class="ied"><input data-ei="${k}" data-f="nome" value="${esc(i.nome)}" maxlength="60" aria-label="Ingrediente"><input data-ei="${k}" data-f="q" type="number" inputmode="decimal" min="0" step="any" value="${typeof i.q === 'number' ? Math.round(i.q * pers / r.porzioni * 10) / 10 : ''}" aria-label="Quantità per ${pers}"><select data-ei="${k}" data-f="u" aria-label="Unità">${['g', 'ml', 'pz'].map(u => `<option ${i.u === u ? 'selected' : ''}>${u}</option>`).join('')}</select><button data-edel="${k}" aria-label="Togli ${esc(i.nome)}">×</button></li>`).join('')
+    : r.ingredienti.map(i => `<li><span>${esc(i.nome)}${i.opzionale ? ' <small>facoltativo</small>' : ''}</span><b>${typeof i.q === 'number' && i.q > 0 ? qta(i.q * pers / r.porzioni, i.u || '') : 'q.b.'}</b></li>`).join('');
   let ov = $('#dettaglio');
+  // un campo che perde il fuoco mentre si ridisegna non deve far ripartire il disegno
+  if (ov) ov.querySelectorAll('[data-ei]').forEach(el => { el.onchange = null; });
   if (!ov) { ov = document.createElement('div'); ov.id = 'dettaglio'; ov.className = 'overlay'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); document.body.appendChild(ov); document.body.style.overflow = 'hidden'; }
   ov.setAttribute('aria-label', r.titolo);
   ov.innerHTML = `<div class="ov-in det" style="--c:${colore(r.id)}">
@@ -764,7 +778,11 @@ function disegnaDettaglio(primo) {
     </dl>
     <section><div class="det-s"><h3>Ingredienti</h3><div class="por" aria-label="Persone"><button data-detp="-1" aria-label="Una persona in meno">−</button><b>${pers}</b><button data-detp="1" aria-label="Una persona in più">+</button><span>${pers === 1 ? 'persona' : 'persone'}</span></div></div>
       <ul class="ingr">${ingr}</ul>
-      ${pers !== r.porzioni ? `<p class="meta">La ricetta originale è per ${r.porzioni}: le quantità sono ricalcolate.</p>` : ''}</section>
+      ${mod ? `<div class="edbar"><button id="eAdd">+ Aggiungi ingrediente</button><button id="eFine" class="pri">Fatto</button></div><p class="meta">Le quantità che scrivi sono per ${pers} ${pers === 1 ? 'persona' : 'persone'}.</p>`
+        : `<div class="edbar"><button id="eMod">Modifica ingredienti</button>${r.modificata ? '<button id="eRip" class="link">Ripristina l\'originale</button>' : ''}</div>`}
+      ${r.modificata && !mod ? '<p class="meta">Ingredienti modificati da te: valgono anche per spesa e guida in cucina.</p>' : ''}
+      ${pers !== r.porzioni && !mod ? `<p class="meta">La ricetta è per ${r.porzioni}: le quantità sono ricalcolate.</p>` : ''}</section>
+    <section><h3>Le tue note</h3><textarea id="eNote" rows="3" maxlength="2000" placeholder="Es. meno sale, usare la pentola grande, piaciuta molto…">${esc(r.note || '')}</textarea></section>
     <section><h3>Passaggi</h3><ol class="pass">${r.passaggi.map(p => `<li><div><b>${esc(p.titolo)}</b> <span class="meta">· ${durata(p.durata)}</span> ${badge(p)}${p.anticipabile ? ' <span class="b ant">anticipabile</span>' : ''}</div>${p.testo ? `<p>${esc(p.testo)}</p>` : ''}${tecnicheDi(p, r).map(t => tecnicaHtml(t, false, true)).join('')}</li>`).join('')}</ol></section>
     ${r.fonte ? `<p class="meta">Fonte: ${urlSicuro(r.fonte.url || r.fonte) ? `<a href="${esc(r.fonte.url || r.fonte)}" target="_blank" rel="noopener noreferrer">${esc(r.fonte.titolo || r.fonte.url || r.fonte)}</a>` : esc(r.fonte.titolo || String(r.fonte))}</p>` : ''}
     <div class="det-f"><button class="${on ? '' : 'pri'}" id="detSel">${on ? '✓ Selezionata · togli' : 'Seleziona per il menu'}</button></div>
@@ -776,6 +794,23 @@ function disegnaDettaglio(primo) {
     const n = Math.max(1, Math.min(99, pers + +b.dataset.detp));
     if (S.sel[r.id]) S.sel[r.id] = n; S.porz = { ...(S.porz || {}), [r.id]: n }; salva(); disegnaDettaglio();
   });
+  // modifica degli ingredienti: si salva a ogni cambio, sopra la ricetta originale
+  const ingMod = () => (S.mod?.[r.id]?.ingredienti || r.ingredienti).map(i => ({ ...i }));
+  const salvaMod = patch => { S.mod = { ...(S.mod || {}), [r.id]: { ...(S.mod?.[r.id] || {}), ...patch } }; salva(); };
+  $('#eMod') && ($('#eMod').onclick = () => { dettaglio.modifica = true; disegnaDettaglio(); });
+  $('#eFine') && ($('#eFine').onclick = () => { dettaglio.modifica = false; disegnaDettaglio(); });
+  $('#eRip') && ($('#eRip').onclick = () => { const m = { ...(S.mod?.[r.id] || {}) }; delete m.ingredienti; S.mod = { ...(S.mod || {}), [r.id]: m }; salva(); disegnaDettaglio(); });
+  $('#eAdd') && ($('#eAdd').onclick = () => { const l = ingMod(); let n = 1; while (l.some(i => i.id === 'mio' + n)) n++; l.push({ id: 'mio' + n, nome: 'Nuovo ingrediente', q: 0, u: 'g', reparto: 'Altro' }); salvaMod({ ingredienti: l }); disegnaDettaglio(); ov.querySelector(`[data-ei="${l.length - 1}"][data-f="nome"]`)?.select(); });
+  ov.querySelectorAll('[data-edel]').forEach(b => b.onclick = () => { const l = ingMod(); l.splice(+b.dataset.edel, 1); salvaMod({ ingredienti: l }); disegnaDettaglio(); });
+  ov.querySelectorAll('[data-ei]').forEach(el => el.onchange = () => {
+    const l = ingMod(), i = l[+el.dataset.ei]; if (!i) return;
+    if (el.dataset.f === 'nome') i.nome = el.value.trim().slice(0, 60) || i.nome;
+    else if (el.dataset.f === 'u') i.u = ['g', 'ml', 'pz'].includes(el.value) ? el.value : i.u;
+    else { const v = parseFloat(String(el.value).replace(',', '.')); i.q = Number.isFinite(v) && v >= 0 ? v * r.porzioni / pers : i.q; }
+    // si salva senza ridisegnare: il campo resta com'è e il tocco successivo non va perso
+    salvaMod({ ingredienti: l });
+  });
+  $('#eNote').oninput = e => salvaMod({ note: e.target.value.slice(0, 2000) });
   if (primo) $('#detChiudi').focus();
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && dettaglio) chiudiRicetta(); });
@@ -845,6 +880,19 @@ function copia(txt, msg, ta) {
   const ok = () => { $(msg).textContent = 'Copiato.'; };
   const ripiego = () => { const t = $(ta); t.value = txt; t.classList.remove('hid'); t.select(); $(msg).textContent = 'Seleziona e copia il testo qui sotto.'; };
   try { navigator.clipboard.writeText(txt).then(ok, ripiego); } catch (e) { ripiego(); }
+}
+
+// La tua cucina: quali attrezzi hai e quanti. Il piano non usa un attrezzo per più cose
+// insieme di quanti ne hai; le ricette segnalano quelli che mancano.
+function vAttrezzi() {
+  const usati = a => ricette().filter(r => serveA(r).includes(a)).map(r => r.titolo);
+  $('#main').innerHTML = `
+  <h1>Attrezzi</h1>
+  <p class="lead">Indica cosa hai in cucina e quanti. Il piano non usa lo stesso attrezzo per più cose di quanti ne hai, e le ricette ti segnalano quello che manca.</p>
+  <ul class="attl">${ATTREZZI.map(([id, n]) => { const h = S.attrezzi[id] || 0, u = usati(id); return `<li class="${h ? 'si' : ''}">
+    <div><b>${esc(n)}</b><small>${u.length ? `Serve a: ${u.map(esc).join(', ')}` : 'Nessuna ricetta lo usa per ora'}</small></div>
+    <div class="por"><button data-att="${id}" data-d="-1" aria-label="Meno ${esc(n)}" ${h ? '' : 'disabled'}>−</button><b>${h}</b><button data-att="${id}" data-d="1" aria-label="Più ${esc(n)}">+</button></div></li>`; }).join('')}</ul>
+  <p class="meta">Resta salvato solo su questo dispositivo.</p>`;
 }
 
 function vStandard() {
@@ -1091,7 +1139,7 @@ document.addEventListener('click', e => {
   else if (d.fine) { const st = ses.passi[d.fine]; st.stato = 'fatto'; st.fine = Date.now(); salva(); vCucina(); }
   else if (d.ok != null) { avvisi.splice(+d.ok, 1); vCucina(); }
   else if (d.st) { sbloccaAudio(); cambiaStato(d.st, d.v); }
-  else if (d.att) { S.attrezzi[d.att] = Math.min(9, Math.max(0, (S.attrezzi[d.att] || 0) + +d.d)); applicaAttrezzi(); salva(); vMenu(); }
+  else if (d.att) { S.attrezzi[d.att] = Math.min(9, Math.max(0, (S.attrezzi[d.att] || 0) + +d.d)); applicaAttrezzi(); salva(); vista() === 'attrezzi' ? vAttrezzi() : vMenu(); }
   else if (b.id === 'termina' || b.id === 'chiudi') {
     if (b.id !== 'chiudi' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tocca di nuovo per terminare'; return; }
     // un menu usa e getta sparisce quando chiudi la cottura

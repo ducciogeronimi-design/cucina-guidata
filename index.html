@@ -122,6 +122,16 @@ details{margin-top:10px}summary{cursor:pointer;min-height:40px;display:flex;alig
 .ingr li:first-child{border-top:0}.ingr b{white-space:nowrap;font-variant-numeric:tabular-nums}.ingr small{color:var(--mute);font-size:12px}
 .pass{padding-left:22px;margin:6px 0 0;display:grid;gap:10px;font-size:15px}
 .pass p{margin:4px 0 0;color:var(--mute);font-size:14px}
+.edbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}.edbar button{min-height:40px}
+.ingr li.ied{display:grid;grid-template-columns:minmax(0,1fr) 4.8em 4em 36px;gap:6px;align-items:center;padding:5px 0}
+.ied input,.ied select,#eNote{font:inherit;font-size:15px;color:var(--ink);background:var(--sur);border:0;border-radius:4px;padding:8px;min-width:0;width:100%}
+.ied button{width:36px;min-height:36px;padding:0;font-size:18px;color:#c2401f;background:var(--sur)}
+#eNote{resize:vertical;margin-top:6px;font-size:14px}
+.attsum{font-size:14px;color:var(--mute);margin:12px 0}.attsum a{color:var(--ink);font-weight:700}
+.attl{list-style:none;padding:0;margin:0;background:var(--card);border-radius:8px;box-shadow:var(--sh)}
+.attl li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px}.attl li+li{border-top:1px solid var(--line)}
+.attl li>div:first-child{display:grid;min-width:0}.attl small{color:var(--mute);font-size:13px}
+.attl .por{flex:none}.attl li:not(.si) b{color:var(--mute)}.attl .por button:disabled{opacity:.35}
 .det-f{position:sticky;bottom:-18px;margin:0 -18px -18px;padding:12px 18px;background:var(--card);border-top:1px solid var(--line);border-radius:0 0 8px 8px}
 .det-f button{width:100%;min-height:48px;font-weight:800}
 .card .desc,.card .hd .tt{cursor:pointer}
@@ -274,7 +284,7 @@ pre{background:var(--sur);padding:14px;border-radius:8px;font-size:12.5px}
 <main id="main" aria-live="polite"><p class="lead">Carico le ricette…</p></main>
 
 <!-- cambia ?v= a ogni rilascio, così i browser non usano i file vecchi in cache -->
-<script src="plan.js?v=20261222a"></script>
-<script src="app.js?v=20261222a"></script>
+<script src="plan.js?v=20261222d"></script>
+<script src="app.js?v=20261222d"></script>
 </body>
 </html>
