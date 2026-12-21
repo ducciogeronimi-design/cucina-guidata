@@ -1,8 +1,8 @@
 {
 const FILE = ['ricette/cipolle-caramellate.json', 'ricette/droga-rossa.json'];
-const COLORI = ['#c47a0c', '#d63a2a', '#2f6db3', '#7a4cc2', '#2b8a3e', '#b0306a'];
+const COLORI = ['#e8930c', '#ef4a36', '#3b6fe0', '#8a5cf6', '#1f9d66', '#e0457b'];
 const CHIAVE = 'cucina-poc-v1';
-const VISTE = ['ricette', 'piano', 'spesa', 'cucina', 'standard'];
+const VISTE = ['ricette', 'menu', 'cucina', 'standard'];
 const H = window.claude?.hot;
 // Attrezzatura: id usato nelle ricette, nome, quantità predefinita.
 const ATTREZZI = [
@@ -34,14 +34,30 @@ const giorno = ms => {
 const quando = ms => (giorno(ms) ? giorno(ms) + ' ' : '') + 'alle ' + ora(ms);
 const qta = (q, u) => { const n = q >= 100 ? Math.round(q / 5) * 5 : q >= 10 ? Math.round(q) : Math.round(q * 10) / 10; return `${String(n).replace('.', ',')} ${esc(u)}`; };
 
-function vuoto() { return { v: 1, sel: {}, anticipo: {}, modo: 'ora', target: '20:00', targetData: '', attrezzi: {}, sessione: null, importate: [], spesaOk: {}, init: false }; }
+function vuoto() { return { v: 1, sel: {}, menu: [], menuAttivo: null, sottoMenu: 'piano', attrezzi: {}, sessione: null, importate: [], init: false }; }
 function salva() { try { localStorage.setItem(CHIAVE, JSON.stringify(S)); } catch (e) { } }
 function carica() { try { const d = JSON.parse(localStorage.getItem(CHIAVE)); if (d && d.v === 1) return d; } catch (e) { } return vuoto(); }
 
 const ricette = () => [...LIB.base, ...(S.importate || [])];
 const ricetta = id => ricette().find(r => r.id === id);
 const colore = id => COLORI[Math.max(0, ricette().findIndex(r => r.id === id)) % COLORI.length];
-const scelte = () => ricette().filter(r => S.sel[r.id]).map(r => ({ r, porzioni: S.sel[r.id] }));
+// ---------- menu ----------
+// Un menu raccoglie le ricette scelte, con il suo piano, la sua spesa e la sua cottura.
+const menuAtt = () => (S.menu || []).find(m => m.id === S.menuAttivo) || null;
+const scelteMenu = M => M.ricette.map(x => ({ r: ricetta(x.id), porzioni: x.porzioni })).filter(x => x.r);
+const dataLunga = iso => { const [y, mo, d] = iso.split('-').map(Number); return new Date(y, mo - 1, d).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }); };
+const descMenu = m => (m.usaEGetta ? 'usa e getta' : m.data ? `${dataLunga(m.data)} alle ${m.ora || '20:00'}` : 'senza data') + ` · ${m.ricette.length} ${m.ricette.length === 1 ? 'piatto' : 'piatti'}`;
+function nuovoMenu({ nome, data, ora: oraM, usaEGetta, ricette: rs }) {
+  const adesso = new Date();
+  const m = {
+    id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    nome: (nome || '').trim().slice(0, 60) || (usaEGetta ? `Usa e getta · ${adesso.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })} ${ora(adesso)}` : data ? `Menu di ${dataLunga(data)}` : 'Nuovo menu'),
+    data: usaEGetta ? '' : (data || ''), ora: oraM || '20:00', usaEGetta: !!usaEGetta,
+    modo: !usaEGetta && data ? 'target' : 'ora', ricette: rs, anticipo: {}, spesaOk: {}, creato: Date.now()
+  };
+  S.menu.push(m); S.menuAttivo = m.id;
+  return m;
+}
 const ing = (r, id) => r.ingredienti.find(i => i.id === id);
 
 // ---------- validazione dello standard ----------
@@ -137,15 +153,15 @@ function impatto(P) {
   return { C, righe, aiuto, maniOcc };
 }
 
-function calcolaPiano() {
-  const sel = scelte();
-  const esclusi = new Set(Object.keys(S.anticipo).filter(k => S.anticipo[k]));
+function calcolaPiano(mn) {
+  const sel = scelteMenu(mn);
+  const esclusi = new Set(Object.keys(mn.anticipo || {}).filter(k => mn.anticipo[k]));
   const { lista, out, M } = pianoPer(sel, esclusi);
   const mani = lista.reduce((a, x) => a + (out[x.k].ce - out[x.k].cs), 0);
   let inizio = Date.now(), avviso = '';
-  if (S.modo === 'target') {
-    const [h, m] = (S.target || '20:00').split(':').map(Number);
-    const [y, mo, dd] = (S.targetData || oggiISO()).split('-').map(Number);
+  if (mn.modo === 'target') {
+    const [h, m] = (mn.ora || '20:00').split(':').map(Number);
+    const [y, mo, dd] = (mn.data || oggiISO()).split('-').map(Number);
     const t = new Date(y, mo - 1, dd, h, m, 0, 0);
     inizio = t.getTime() - M * 1000;
     if (inizio < Date.now()) { avviso = `Per essere pronto ${quando(t.getTime())} avresti dovuto iniziare ${quando(inizio)}. Se inizi adesso sei pronto ${quando(Date.now() + M * 1000)}.`; inizio = Date.now(); }
@@ -198,10 +214,10 @@ function cambiaStato(k, v) {
   } else { st.stato = 'fatto'; st.fine = now; }
   salva(); vCucina();
 }
-function avviaSessione(P) {
+function avviaSessione(P, M) {
   const passi = {};
   for (const x of P.lista) passi[x.k] = { stato: 'da fare', ps: P.inizio + P.out[x.k].s * 1000, pe: P.inizio + P.out[x.k].e * 1000 };
-  S.sessione = { avviata: Date.now(), inizio: P.inizio, fine: P.inizio + P.M * 1000, ricette: P.sel.map(x => ({ id: x.r.id, porzioni: x.porzioni })), anticipati: [...P.esclusi], passi };
+  S.sessione = { menu: M.id, avviata: Date.now(), inizio: P.inizio, fine: P.inizio + P.M * 1000, ricette: P.sel.map(x => ({ id: x.r.id, porzioni: x.porzioni })), anticipati: [...P.esclusi], passi };
   avvisi = []; salva();
   sbloccaAudio();
   location.hash = 'cucina'; mostra();
@@ -237,7 +253,13 @@ function aggiornaStatoSchermo() {
 // ---------- viste ----------
 function nav() {
   const v = vista();
-  $('#tabs').innerHTML = VISTE.map(x => `<a href="#${x}" class="${x === v ? 'on' : ''}">${{ ricette: 'Ricette', piano: 'Piano', spesa: 'Spesa', cucina: 'Cucina', standard: 'Standard' }[x]}${x === 'cucina' && S.sessione ? ' <i class="dot"></i>' : ''}</a>`).join('');
+  const ICONE = {
+    ricette: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3"/>',
+    menu: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    cucina: '<path d="M3 10.5h18M5 10.5V17a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-6.5M9.5 7c0-1.2 1.2-1.8 0-3.5M14.5 7c0-1.2 1.2-1.8 0-3.5"/>',
+    standard: '<path d="M8.5 4C6.5 4 6 5 6 6.5v3c0 1.5-.8 2.5-2.5 2.5C5.2 12 6 13 6 14.5v3C6 19 6.5 20 8.5 20M15.5 4c2 0 2.5 1 2.5 2.5v3c0 1.5.8 2.5 2.5 2.5-1.7 0-2.5 1-2.5 2.5v3c0 1.5-.5 2.5-2.5 2.5"/>'
+  };
+  $('#tabs').innerHTML = VISTE.map(x => `<a href="#${x}" class="${x === v ? 'on' : ''}" ${x === v ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICONE[x]}</svg><span>${{ ricette: 'Ricette', menu: 'Menu', cucina: 'Cucina', standard: 'Standard' }[x]}</span>${x === 'cucina' && S.sessione ? '<i class="dot" aria-label="cottura in corso"></i>' : ''}</a>`).join('');
 }
 function vista() { const h = location.hash.slice(1); return VISTE.includes(h) ? h : (S.sessione ? 'cucina' : 'ricette'); }
 function mostra() {
@@ -245,7 +267,7 @@ function mostra() {
   const v = vista();
   if (v !== 'cucina') schermo(false);
   chiaveAdesso = '';
-  ({ ricette: vRicette, piano: vPiano, spesa: vSpesa, cucina: vCucina, standard: vStandard })[v]();
+  ({ ricette: vRicette, menu: vMenu, cucina: vCucina, standard: vStandard })[v]();
 }
 
 function badge(p) { return p.tipo === 'attivo' ? '<span class="b att">mani occupate</span>' : '<span class="b pas">va da solo</span>'; }
@@ -254,14 +276,14 @@ function vRicette() {
   const tot = r => { const l = Plan.passi([{ r }]); const o = Plan.pianifica(l, { t0: 0 }); return Math.max(0, ...Object.values(o).map(q => q.e)); };
   $('#main').innerHTML = `
   <h1>Ricette</h1>
-  <p class="lead">Scegli cosa cucinare e per quante persone. Il piano mette in fila i passaggi di tutte le ricette scelte.</p>
+  <p class="lead">Seleziona i piatti e crea un menu: avrai il piano, la spesa e la guida in cucina per quel menu.</p>
   <div class="grid">${ricette().map(r => `
-    <article class="card" style="--c:${colore(r.id)}">
-      <header><h2>${esc(r.titolo)}</h2><label class="tog"><input type="checkbox" data-sel="${esc(r.id)}" ${S.sel[r.id] ? 'checked' : ''}> Nel menu</label></header>
+    <article class="card ${S.sel[r.id] ? 'sel' : ''}" style="--c:${colore(r.id)}">
+      <header><h2>${esc(r.titolo)}</h2><label class="tog"><input type="checkbox" data-sel="${esc(r.id)}" ${S.sel[r.id] ? 'checked' : ''}> Seleziona</label></header>
       <p>${esc(r.descrizione || '')}</p>
       <p class="meta">${durata(tot(r))} · ${r.passaggi.length} passaggi${(r.tag || []).map(t => ' · ' + esc(t)).join('')}</p>
       ${serveA(r).length ? `<p class="meta">Usa: ${serveA(r).map(a => S.attrezzi[a] ? esc(NOME_ATT[a]) : `<span class="miss">${esc(NOME_ATT[a])} (non ce l'hai)</span>`).join(', ')}</p>` : ''}
-      <div class="por"><span>Porzioni</span><button data-por="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${S.sel[r.id] || r.porzioni}</b><button data-por="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div>
+      <div class="por"><span>Porzioni</span><button data-por="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${S.sel[r.id] || S.porz?.[r.id] || r.porzioni}</b><button data-por="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div>
       <details><summary>Passaggi</summary><ol>${r.passaggi.map(p => `<li>${esc(p.titolo)} · ${durata(p.durata)} ${badge(p)}${p.anticipabile ? ' <span class="b ant">anticipabile</span>' : ''}${tecnicheDi(p, r).map(t => tecnicaHtml(t, false, true)).join('')}</li>`).join('')}</ol></details>
       ${S.importate.some(x => x.id === r.id) ? `<button class="link" data-rim="${esc(r.id)}">Rimuovi questa ricetta</button>` : ''}
     </article>`).join('')}
@@ -270,12 +292,26 @@ function vRicette() {
     <p>Incolla il JSON di una ricetta, di un elenco di ricette, oppure un oggetto <code>{"ricette": [...], "tecniche": [...]}</code> scritto nel formato <a href="#standard">ricetta-guidata/0.1</a>. Resta salvata solo su questo dispositivo.</p>
     <textarea id="impTxt" rows="8" spellcheck="false" placeholder='{"standard": "ricetta-guidata/0.1", "id": "...", ...}'></textarea>
     <button class="pri" id="impBtn">Importa</button><div id="impMsg" role="status"></div>
-  </details>`;
+  </details>
+  ${barraSelezione()}`;
+}
+let creaAperto = false;
+function barraSelezione() {
+  const n = Object.keys(S.sel).length, MA = menuAtt();
+  if (!n) return '';
+  return `<div class="selbar"><div class="in">
+    <div class="sbtop"><b>${n} ${n === 1 ? 'piatto selezionato' : 'piatti selezionati'}</b>${creaAperto ? '' : `<button class="pri" id="apriCrea">Crea menu</button>`}${MA && !creaAperto ? ` <button id="aggiungiMenu">Aggiungi a «${esc(MA.nome)}»</button>` : ''}</div>
+    ${creaAperto ? `<div class="form">
+      <label>Nome del menu <input id="nNome" placeholder="es. Cena di sabato" maxlength="60" autocomplete="off"></label>
+      <div class="when"><label>Giorno <input type="date" id="nData" min="${oggiISO()}"></label><label>Ora <input type="time" id="nOra" value="20:00"></label></div>
+      <label class="tog"><input type="checkbox" id="nUeg"> Usa e getta: senza nome né data, si cancella quando chiudi la cottura</label>
+      <div class="sbtop"><button class="pri" id="creaMenu">Crea</button><button id="annullaCrea">Annulla</button></div>
+    </div>` : ''}
+  </div></div>`;
 }
 
-function vPiano() {
-  const P = calcolaPiano();
-  if (!P.sel.length) { $('#main').innerHTML = '<h1>Piano</h1><p class="lead">Scegli almeno una ricetta nella scheda <a href="#ricette">Ricette</a>.</p>'; return; }
+function pianoHtml(mn, P) {
+  if (!P.sel.length) return '<p class="lead">Questo menu non ha piatti: aggiungili dalla scheda <a href="#ricette">Ricette</a>.</p>';
   const ant = P.sel.flatMap(({ r }) => r.passaggi.filter(p => p.anticipabile).map(p => ({ r, p, k: r.id + ':' + p.id })));
   const righe = P.lista.map(x => ({ x, o: P.out[x.k] })).sort((a, b) => a.o.s - b.o.s);
   const M = P.M || 1, pc = v => (v / M * 100).toFixed(2) + '%';
@@ -305,13 +341,13 @@ function vPiano() {
     if (e - s < 1) return '';
     return `<span class="bar ${x.tipo === 'passivo' && !cuoco ? 'pas' : ''}" style="left:${pc(s)};width:${pc(e - s)};--c:${colore(x.r.id)}" title="${esc(x.r.titolo)}: ${esc(x.p.titolo)} (${durata(e - s)})"></span>`;
   };
-  $('#main').innerHTML = `
-  <h1>Pronto ${quando(P.inizio + P.M * 1000)}</h1>
+  return `
+  <h2 class="pronto">Pronto ${quando(P.inizio + P.M * 1000)}</h2>
   <div class="opts">
-    <label class="tog"><input type="radio" name="modo" value="ora" ${S.modo === 'ora' ? 'checked' : ''}> Inizio adesso</label>
-    <label class="tog"><input type="radio" name="modo" value="target" ${S.modo === 'target' ? 'checked' : ''}> Voglio essere pronto il</label>
-    <span class="when"><input type="date" id="targetData" value="${esc(S.targetData || oggiISO())}" min="${oggiISO()}" ${S.modo === 'target' ? '' : 'disabled'} aria-label="Giorno in cui vuoi essere pronto">
-    <input type="time" id="target" value="${esc(S.target)}" ${S.modo === 'target' ? '' : 'disabled'} aria-label="Ora in cui vuoi essere pronto"></span>
+    <label class="tog"><input type="radio" name="modo" value="ora" ${mn.modo !== 'target' ? 'checked' : ''}> Inizio adesso</label>
+    <label class="tog"><input type="radio" name="modo" value="target" ${mn.modo === 'target' ? 'checked' : ''}> Voglio essere pronto il</label>
+    <span class="when"><input type="date" id="targetData" value="${esc(mn.data || oggiISO())}" min="${oggiISO()}" ${mn.modo === 'target' ? '' : 'disabled'} aria-label="Giorno in cui vuoi essere pronto">
+    <input type="time" id="target" value="${esc(mn.ora || '20:00')}" ${mn.modo === 'target' ? '' : 'disabled'} aria-label="Ora in cui vuoi essere pronto"></span>
   </div>
   ${P.avviso ? `<p class="warn">${esc(P.avviso)}</p>` : ''}
   ${Object.keys(P.manca).length ? `<p class="warn">Per questo menu ti manca: ${Object.entries(P.manca).map(([a, rs]) => `<b>${esc(NOME_ATT[a])}</b> (${rs.map(esc).join(', ')})`).join('; ')}. Il piano lo conta come se ne avessi uno: aggiorna l'attrezzatura qui sotto se ce l'hai.</p>` : ''}
@@ -344,18 +380,25 @@ function vPiano() {
   <p class="legend"><span class="sw"></span> mani occupate <span class="sw pas"></span> va da solo${S.vistaTl === 'attrezzo' ? ' · il colore indica la ricetta' : ''}</p>
   <h2>Quando serve ogni attrezzo</h2>
   <ul class="quando">${Object.entries(I.C).flatMap(([a, ls]) => ls.flatMap((l, i) => l.blocchi.map(b => ({ a, i, n: ls.length, b })))).sort((x, y) => x.b.s - y.b.s).map(({ a, i, n, b }) => `<li style="--c:${colore(b.rid)}"><time>${ora(P.inizio + b.s * 1000)}–${ora(P.inizio + b.e * 1000)}</time><span><b>${esc(nomeCorsia(a, i, n))}</b> · ${durata(b.e - b.s)}${b.temp ? ' · ' + esc(b.temp) + ' °C' : ''}<small>${esc(ricetta(b.rid)?.titolo)}: ${esc(b.passi.join(', '))}</small></span></li>`).join('')}</ul>
-  ${ant.length ? `<h2>Si può fare prima</h2><ul class="ant">${ant.map(({ r, p, k }) => `<li><label class="tog"><input type="checkbox" data-ant="${esc(k)}" ${S.anticipo[k] ? 'checked' : ''}> <span><b>${esc(p.titolo)}</b> (${esc(r.titolo)}) · fino a ${esc(p.anticipabile.ore)} h prima, cioè da ${quando(P.inizio - (+p.anticipabile.ore || 0) * 3600000)}. ${esc(p.anticipabile.come || '')}</span></label></li>`).join('')}</ul>` : ''}
+  ${ant.length ? `<h2>Si può fare prima</h2><ul class="ant">${ant.map(({ r, p, k }) => `<li><label class="tog"><input type="checkbox" data-ant="${esc(k)}" ${mn.anticipo[k] ? 'checked' : ''}> <span><b>${esc(p.titolo)}</b> (${esc(r.titolo)}) · fino a ${esc(p.anticipabile.ore)} h prima, cioè da ${quando(P.inizio - (+p.anticipabile.ore || 0) * 3600000)}. ${esc(p.anticipabile.come || '')}</span></label></li>`).join('')}</ul>` : ''}
   <h2>Cosa fai e quando${giorno(P.inizio) ? ' (' + giorno(P.inizio) + ')' : ''}</h2>
   <ol class="seq">${righe.map(({ x, o }) => `<li style="--c:${colore(x.r.id)}"><time>${ora(P.inizio + o.s * 1000)}</time><span><b>${esc(x.p.titolo)}</b> · ${esc(x.r.titolo)} · ${durata(x.dur)} ${badge(x.p)}${tecnicheDi(x.p, x.r).map(t => tecnicaHtml(t, false, true)).join('')}</span></li>`).join('')}</ol>
   ${(() => { const usate = [...new Map(P.lista.flatMap(x => tecnicheDi(x.p, x.r).map(tecnica)).filter(Boolean).map(t => [t.id, t])).values()]; return usate.length ? `<h2>Tecniche di questo menu</h2><p class="lead">Da ripassare prima di iniziare: tocca il link per la fonte.</p><ul class="tecl">${usate.map(t => `<li><b>${esc(t.nome)}</b>${t.stato === 'bozza' ? ' <span class="b ant">da verificare</span>' : ''}<small>${esc(t.attrezzo || '')}</small>${fonteHtml(t) || '<p class="src">Fonte non ancora indicata.</p>'}</li>`).join('')}</ul>` : ''; })()}
-  <div class="cta">${S.sessione ? '<p class="warn">C\'è già una cottura in corso: se ne avvii una nuova, quella attuale si chiude.</p>' : ''}
-  <button class="pri big" id="avvia">${P.inizio > Date.now() + 60000 ? `Prepara la sessione: si parte ${quando(P.inizio)}` : 'Inizia a cucinare'}</button></div>`;
-  $('#avvia').onclick = () => avviaSessione(calcolaPiano());
+`;
 }
 
-function vSpesa() {
-  const sel = scelte();
-  if (!sel.length) { $('#main').innerHTML = '<h1>Spesa</h1><p class="lead">Scegli almeno una ricetta nella scheda <a href="#ricette">Ricette</a>.</p>'; return; }
+function vociSpesa(M) {
+  const voci = {};
+  for (const { r, porzioni } of scelteMenu(M)) for (const i of r.ingredienti) {
+    const k = (i.nome + '|' + i.u).toLowerCase();
+    const v = voci[k] ||= { nome: i.nome, u: i.u, q: 0, reparto: i.reparto || 'Altro', ricette: [], opz: true, k };
+    v.q += i.q * porzioni / r.porzioni; v.ricette.push(r.titolo); v.opz = v.opz && !!i.opzionale;
+  }
+  return voci;
+}
+function spesaHtml(M) {
+  const sel = scelteMenu(M);
+  if (!sel.length) return '<p class="lead">Questo menu non ha piatti: aggiungili dalla scheda <a href="#ricette">Ricette</a>.</p>';
   const voci = {};
   for (const { r, porzioni } of sel) for (const i of r.ingredienti) {
     const k = (i.nome + '|' + i.u).toLowerCase();
@@ -363,16 +406,36 @@ function vSpesa() {
     v.q += i.q * porzioni / r.porzioni; v.ricette.push(r.titolo); v.opz = v.opz && !!i.opzionale;
   }
   const rep = {}; Object.values(voci).forEach(v => (rep[v.reparto] ||= []).push(v));
-  $('#main').innerHTML = `
-  <h1>Spesa</h1>
+  return `
   <p class="lead">Quantità già sommate per ${sel.map(x => esc(x.r.titolo) + ' (' + x.porzioni + ')').join(' e ')}. Spunta quello che hai già in casa.</p>
-  ${Object.entries(rep).map(([n, vs]) => `<h2>${esc(n)}</h2><ul class="spesa">${vs.map(v => `<li class="${S.spesaOk[v.k] ? 'ok' : ''}"><label class="tog"><input type="checkbox" data-sp="${esc(v.k)}" ${S.spesaOk[v.k] ? 'checked' : ''}><span><b>${esc(v.nome)}</b>${v.opz ? ' (facoltativo)' : ''}<small>${v.ricette.map(esc).join(', ')}</small></span></label><em>${qta(v.q, v.u)}</em></li>`).join('')}</ul>`).join('')}
+  ${Object.entries(rep).map(([n, vs]) => `<h2>${esc(n)}</h2><ul class="spesa">${vs.map(v => `<li class="${M.spesaOk[v.k] ? 'ok' : ''}"><label class="tog"><input type="checkbox" data-sp="${esc(v.k)}" ${M.spesaOk[v.k] ? 'checked' : ''}><span><b>${esc(v.nome)}</b>${v.opz ? ' (facoltativo)' : ''}<small>${v.ricette.map(esc).join(', ')}</small></span></label><em>${qta(v.q, v.u)}</em></li>`).join('')}</ul>`).join('')}
   <button class="pri" id="copia">Copia la lista da comprare</button> <span id="copMsg" role="status"></span>
   <textarea id="copTxt" class="hid" readonly></textarea>`;
-  $('#copia').onclick = () => {
-    const txt = Object.values(voci).filter(v => !S.spesaOk[v.k]).map(v => `- ${v.nome}: ${qta(v.q, v.u)}`).join('\n') || 'Hai già tutto.';
-    copia(txt, '#copMsg', '#copTxt');
-  };
+}
+
+// ---------- vista Menu ----------
+function vMenu() {
+  const M = menuAtt() || S.menu[0] || null;
+  if (M && S.menuAttivo !== M.id) { S.menuAttivo = M.id; salva(); }
+  if (!M) { $('#main').innerHTML = '<h1>Menu</h1><p class="lead">Non hai ancora un menu. Vai su <a href="#ricette">Ricette</a>, seleziona i piatti e premi «Crea menu».</p>'; return; }
+  const sesQui = S.sessione && S.sessione.menu === M.id;
+  const sotto = S.sottoMenu === 'spesa' ? 'spesa' : 'piano';
+  const P = calcolaPiano(M);
+  $('#main').innerHTML = `
+  ${S.menu.length > 1 ? `<nav class="menus" aria-label="I tuoi menu">${S.menu.map(m => `<button data-mapri="${esc(m.id)}" class="${m.id === M.id ? 'on' : ''}"><b>${esc(m.nome)}</b><small>${esc(descMenu(m))}</small></button>`).join('')}</nav>` : ''}
+  <h1>${esc(M.nome)}</h1>
+  <p class="meta">${esc(descMenu(M))}${sesQui ? ' · <b>cottura in corso</b>' : ''}</p>
+  <ul class="piatti">${M.ricette.map(x => { const r = ricetta(x.id); return r ? `<li style="--c:${colore(r.id)}"><span>${esc(r.titolo)}</span><div class="por"><button data-mpor="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${x.porzioni}</b><button data-mpor="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div><button class="link" data-mrim="${esc(r.id)}">Togli</button></li>` : ''; }).join('')}</ul>
+  <details id="medit" ${aperti.medit ? 'open' : ''}><summary>Modifica il menu</summary>
+    <div class="form"><label>Nome <input id="mNome" value="${esc(M.nome)}" maxlength="60" autocomplete="off"></label>
+    <div class="when"><label>Giorno <input type="date" id="mData" value="${esc(M.data || '')}"></label><label>Ora <input type="time" id="mOra" value="${esc(M.ora || '20:00')}"></label></div>
+    <label class="tog"><input type="checkbox" id="mUeg" ${M.usaEGetta ? 'checked' : ''}> Usa e getta: si cancella quando chiudi la cottura</label>
+    <button class="link danger" id="eliminaMenu">Elimina questo menu</button></div>
+  </details>
+  <div class="seg" role="tablist"><button data-sotto="piano" role="tab" aria-selected="${sotto === 'piano'}" class="${sotto === 'piano' ? 'on' : ''}">Piano</button><button data-sotto="spesa" role="tab" aria-selected="${sotto === 'spesa'}" class="${sotto === 'spesa' ? 'on' : ''}">Spesa</button></div>
+  ${sotto === 'spesa' ? spesaHtml(M) : pianoHtml(M, P)}
+  <div class="cta">${S.sessione && !sesQui ? '<p class="warn">C\'è già una cottura in corso per un altro menu: se avvii questa, quella si chiude.</p>' : ''}
+  ${sesQui ? '<button class="pri big" id="vaiCucina">Torna in cucina</button>' : M.ricette.length ? `<button class="pri big" id="avvia">${P.inizio > Date.now() + 60000 ? `Cucina · si parte ${quando(P.inizio)}` : 'Inizia a cucinare'}</button>` : ''}</div>`;
 }
 
 function copia(txt, msg, ta) {
@@ -460,6 +523,20 @@ function ingHtml(x) {
   return `<ul class="ing">${l.map(i => `<li><b>${qta(i.q * por / x.r.porzioni, i.u)}</b> ${esc(i.nome)}${i.casa && por === x.r.porzioni ? ` <small>(${esc(i.casa)})</small>` : ''}${i.opzionale ? ' <small>(facoltativo)</small>' : ''}</li>`).join('')}</ul>`;
 }
 
+// Avanzamento di ogni piatto, pesato sulla durata dei passaggi (un timer di 40 minuti conta più di un gesto di 1).
+function progresso(lista) {
+  const per = {}, now = Date.now();
+  for (const x of lista) {
+    const st = S.sessione.passi[x.k], p = per[x.r.id] ||= { r: x.r, tot: 0, fatto: 0, n: 0, nf: 0 };
+    p.tot += x.dur; p.n++;
+    if (st.stato === 'fatto') { p.fatto += x.dur; p.nf++; }
+    else if (st.stato === 'in corso') {
+      const dur = x.tipo === 'passivo' && st.scade ? (st.scade - st.inizio) / 1000 : x.dur;
+      p.fatto += x.dur * Math.min(0.95, Math.max(0, (now - st.inizio) / 1000 / dur));
+    }
+  }
+  return Object.values(per).map(p => ({ ...p, perc: p.tot ? Math.round(p.fatto / p.tot * 100) : 0 }));
+}
 // Decide cosa mostrare adesso nella scheda Cucina.
 function statoCucina() {
   const ses = S.sessione, now = Date.now();
@@ -476,29 +553,32 @@ function statoCucina() {
 }
 
 function vCucina() {
-  if (!S.sessione) { schermo(false); $('#main').innerHTML = '<h1>Cucina</h1><p class="lead">Nessuna cottura in corso. Prepara il <a href="#piano">piano</a> e premi «Inizia a cucinare».</p>'; return; }
+  if (!S.sessione) { schermo(false); $('#main').innerHTML = `<h1>Cucina</h1><p class="lead">Nessuna cottura in corso. Apri un <a href="#menu">menu</a> e premi «Inizia a cucinare».</p>`; return; }
   const C = statoCucina(), ses = S.sessione;
   if (C.modo === 'attivo' && ses.passi[C.adesso.k].stato === 'da fare') { ses.passi[C.adesso.k].stato = 'in corso'; ses.passi[C.adesso.k].inizio = Date.now(); salva(); }
   chiaveAdesso = (C.adesso ? C.adesso.k + C.modo : 'attesa') + '|' + C.timer.map(x => x.k).join(',') + '|' + avvisi.length;
   schermo(C.modo === 'attivo' || C.modo === 'avvia');
   const x = C.adesso;
   const timers = C.timer.map(t => { const st = ses.passi[t.k]; return `
-    <div class="timer" style="--c:${colore(t.r.id)}"><div><small>${esc(t.r.titolo)}</small><b>${esc(t.p.titolo)}</b></div>
-    <strong data-cd="${esc(t.k)}">${conta((st.scade - Date.now()) / 1000)}</strong>
-    <div class="pb"><i data-pb="${esc(t.k)}"></i></div>
-    <div class="tb"><button data-piu="${esc(t.k)}">+5 min</button><button data-fine="${esc(t.k)}">Finito</button></div></div>`; }).join('');
+    <div class="timer" style="--c:${colore(t.r.id)}"><div class="ring" data-pb="${esc(t.k)}" style="--p:0"><strong data-cd="${esc(t.k)}">${conta((st.scade - Date.now()) / 1000)}</strong></div>
+    <div class="tinfo"><small>${esc(t.r.titolo)}</small><b>${esc(t.p.titolo)}</b>
+    <div class="tb"><button data-piu="${esc(t.k)}">+5 min</button><button data-fine="${esc(t.k)}">Finito</button></div></div></div>`; }).join('');
   let corpo;
   if (C.finito) corpo = `<section class="now done"><h2>Tutto pronto</h2><p>Buon appetito.</p><button class="pri big" id="chiudi">Chiudi la sessione</button></section>`;
   else if (x && C.modo === 'attivo') corpo = `<section class="now" style="--c:${colore(x.r.id)}"><p class="who">Adesso · ${esc(x.r.titolo)}</p><h2>${esc(x.p.titolo)}</h2><p class="txt">${esc(x.p.testo)}</p>${ingHtml(x)}${tecnicheDi(x.p, x.r).map((t, i) => tecnicaHtml(t, i === 0)).join('')}<p class="meta">Circa ${durata(x.dur)}</p><button class="pri big" data-fatto="${esc(x.k)}">Fatto</button></section>`;
   else if (x && C.modo === 'avvia') corpo = `<section class="now" style="--c:${colore(x.r.id)}"><p class="who">Adesso · ${esc(x.r.titolo)}</p><h2>${esc(x.p.titolo)}</h2><p class="txt">${esc(x.p.avvio_testo || '')}</p>${ingHtml(x)}${tecnicheDi(x.p, x.r).map(t => tecnicaHtml(t, false)).join('')}<p class="meta">${esc(x.p.testo || '')}</p><button class="pri big" data-avvia="${esc(x.k)}">Avvia il timer · ${durata(x.dur)}</button></section>`;
   else { const n = C.prossimi[0]; corpo = `<section class="now wait"><p class="who">In attesa</p>${n ? `<h2>Prossimo: ${esc(n.x.p.titolo)}</h2><p class="txt">${esc(n.x.r.titolo)} · tra <b data-next="${n.s}">${conta((n.s - Date.now()) / 1000)}</b></p>` : '<h2>Aspetta che finiscano i timer</h2>'}<p class="meta">Puoi appoggiare il telefono. In questa versione web gli avvisi suonano solo se l'app è aperta e lo schermo è acceso: nell'APK suoneranno anche a telefono bloccato.</p></section>`; }
   const lista = C.prossimi.filter(p => p.x !== x).slice(0, 6);
+  const menu = S.menu.find(m => m.id === ses.menu);
+  const fatti = C.R.lista.filter(y => ses.passi[y.k].stato === 'fatto').sort((a, b) => ses.passi[a.k].fine - ses.passi[b.k].fine);
   $('#main').innerHTML = `
-  <div class="bar-top"><span id="wl"></span><button class="link" id="termina">Termina</button></div>
+  <div class="bar-top"><span>${menu ? `<b>${esc(menu.nome)}</b> · ` : ''}<span id="wl"></span></span><button class="link" id="termina">Termina</button></div>
+  <section class="prog" aria-label="Avanzamento dei piatti">${progresso(C.R.lista).map(p => `<div style="--c:${colore(p.r.id)}"><div class="ih"><b>${esc(p.r.titolo)}</b><span data-pp="${esc(p.r.id)}">${p.perc}%</span></div><div class="occ"><i data-pbar="${esc(p.r.id)}" style="width:${p.perc}%"></i></div><small>${p.nf} di ${p.n} passaggi fatti</small></div>`).join('')}</section>
   ${avvisi.map((a, i) => `<div class="toast" style="--c:${a.c}"><span><b>${esc(a.t)}</b> ${esc(a.m)}</span><button data-ok="${i}">OK</button></div>`).join('')}
   ${timers ? `<div class="timers">${timers}</div>` : ''}
   ${corpo}
-  ${lista.length ? `<h2 class="sm">Poi</h2><ol class="seq">${lista.map(p => `<li style="--c:${colore(p.x.r.id)}"><time>${ora(p.s)}${giorno(p.s) ? `<small>${esc(giorno(p.s))}</small>` : ''}</time><span><b>${esc(p.x.p.titolo)}</b> · ${esc(p.x.r.titolo)} ${badge(p.x.p)}</span></li>`).join('')}</ol>` : ''}
+  ${lista.length ? `<h2 class="sm">Poi</h2><ol class="seq">${lista.map(p => `<li style="--c:${colore(p.x.r.id)}"><time>${ora(p.s)}${giorno(p.s) ? `<small>${esc(giorno(p.s))}</small>` : ''}</time><span><b>${esc(p.x.p.titolo)}</b> · ${esc(p.x.r.titolo)}  ${badge(p.x.p)}</span></li>`).join('')}</ol>` : ''}
+  ${fatti.length ? `<h2 class="sm">Già fatti (${fatti.length})</h2><ol class="seq fatti">${fatti.map(y => `<li style="--c:${colore(y.r.id)}"><time>${ora(ses.passi[y.k].fine)}</time><span><b>✓ ${esc(y.p.titolo)}</b> · ${esc(y.r.titolo)} <button class="link sm" data-st="${esc(y.k)}" data-v="da fare">Annulla</button></span></li>`).join('')}</ol>` : ''}
   <details id="tutti" ${aperti.tutti ? 'open' : ''}><summary>Tutti i passaggi: cambia lo stato</summary>
     <ul class="stati">${C.R.lista.slice().sort((a, b) => ses.passi[a.k].ps - ses.passi[b.k].ps).map(y => { const st = ses.passi[y.k].stato; return `<li style="--c:${colore(y.r.id)}"><span><b>${esc(y.p.titolo)}</b><small>${esc(y.r.titolo)} · ${st}</small></span><span class="sb">${['da fare', 'in corso', 'fatto'].map(v => `<button data-st="${esc(y.k)}" data-v="${v}" ${v === st ? 'disabled aria-pressed="true"' : ''}>${v === 'da fare' ? 'Da fare' : v === 'in corso' ? 'In corso' : 'Fatto'}</button>`).join('')}</span></li>`; }).join('')}</ul>
     <p class="meta">«In corso» su un passaggio che va da solo fa ripartire il timer da adesso.</p>
@@ -511,8 +591,12 @@ function aggiornaConti() {
   const ses = S.sessione; if (!ses) return;
   const now = Date.now();
   document.querySelectorAll('[data-cd]').forEach(el => { const st = ses.passi[el.dataset.cd]; if (st) el.textContent = conta((st.scade - now) / 1000); });
-  document.querySelectorAll('[data-pb]').forEach(el => { const st = ses.passi[el.dataset.pb]; if (st) el.style.width = Math.min(100, (now - st.inizio) / (st.scade - st.inizio) * 100) + '%'; });
+  document.querySelectorAll('[data-pb]').forEach(el => { const st = ses.passi[el.dataset.pb]; if (st) el.style.setProperty('--p', Math.min(100, Math.max(0, (now - st.inizio) / (st.scade - st.inizio) * 100)).toFixed(1)); });
   document.querySelectorAll('[data-next]').forEach(el => { el.textContent = conta((+el.dataset.next - now) / 1000); });
+  if (document.querySelector('[data-pp]')) for (const p of progresso(sessioneLista())) {
+    const t = document.querySelector(`[data-pp="${CSS.escape(p.r.id)}"]`), b = document.querySelector(`[data-pbar="${CSS.escape(p.r.id)}"]`);
+    if (t) t.textContent = p.perc + '%'; if (b) b.style.width = p.perc + '%';
+  }
 }
 
 // Ogni secondo: timer scaduti, controlli, cambio del passaggio da fare.
@@ -545,7 +629,31 @@ function tick() {
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset, ses = S.sessione;
-  if (d.por) { const r = ricetta(d.por); S.sel[r.id] = Math.max(1, (S.sel[r.id] || r.porzioni) + +d.d); salva(); vRicette(); }
+  const M = menuAtt();
+  if (d.por) { const r = ricetta(d.por); const n = Math.max(1, (S.sel[r.id] || r.porzioni) + +d.d); if (S.sel[r.id]) S.sel[r.id] = n; else S.porz = { ...(S.porz || {}), [r.id]: n }; salva(); vRicette(); }
+  else if (b.id === 'apriCrea') { creaAperto = true; vRicette(); $('#nNome')?.focus(); }
+  else if (b.id === 'annullaCrea') { creaAperto = false; vRicette(); }
+  else if (b.id === 'creaMenu') {
+    const rs = Object.entries(S.sel).map(([id, porzioni]) => ({ id, porzioni }));
+    nuovoMenu({ nome: $('#nNome').value, data: $('#nData').value, ora: $('#nOra').value, usaEGetta: $('#nUeg').checked, ricette: rs });
+    S.sel = {}; creaAperto = false; S.sottoMenu = 'piano'; salva(); location.hash = 'menu'; mostra(); scrollTo(0, 0);
+  }
+  else if (b.id === 'aggiungiMenu' && M) {
+    for (const [id, porzioni] of Object.entries(S.sel)) { const g = M.ricette.find(x => x.id === id); if (g) g.porzioni = porzioni; else M.ricette.push({ id, porzioni }); }
+    S.sel = {}; salva(); location.hash = 'menu'; mostra(); scrollTo(0, 0);
+  }
+  else if (d.mapri) { S.menuAttivo = d.mapri; salva(); vMenu(); scrollTo(0, 0); }
+  else if (d.mpor && M) { const x = M.ricette.find(y => y.id === d.mpor); if (x) x.porzioni = Math.max(1, x.porzioni + +d.d); salva(); vMenu(); }
+  else if (d.mrim && M) { M.ricette = M.ricette.filter(y => y.id !== d.mrim); salva(); vMenu(); }
+  else if (d.sotto) { S.sottoMenu = d.sotto; salva(); vMenu(); }
+  else if (b.id === 'avvia' && M) avviaSessione(calcolaPiano(M), M);
+  else if (b.id === 'vaiCucina') { location.hash = 'cucina'; }
+  else if (b.id === 'copia' && M) { const txt = Object.values(vociSpesa(M)).filter(v => !M.spesaOk[v.k]).map(v => `- ${v.nome}: ${qta(v.q, v.u)}`).join('\n') || 'Hai già tutto.'; copia(txt, '#copMsg', '#copTxt'); }
+  else if (b.id === 'eliminaMenu' && M) {
+    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tocca di nuovo per eliminare «' + M.nome + '»'; return; }
+    if (S.sessione?.menu === M.id) S.sessione = null;
+    S.menu = S.menu.filter(m => m !== M); S.menuAttivo = S.menu[0]?.id || null; salva(); vMenu();
+  }
   else if (d.rim) { S.importate = S.importate.filter(r => r.id !== d.rim); delete S.sel[d.rim]; salva(); vRicette(); }
   else if (b.id === 'impBtn') importa();
   else if (d.cop != null) { const r = ricette()[+d.cop]; copia(JSON.stringify(r, null, 2), '#cm' + d.cop, '#ct' + d.cop); }
@@ -555,18 +663,31 @@ document.addEventListener('click', e => {
   else if (d.fine) { const st = ses.passi[d.fine]; st.stato = 'fatto'; st.fine = Date.now(); salva(); vCucina(); }
   else if (d.ok != null) { avvisi.splice(+d.ok, 1); vCucina(); }
   else if (d.st) { sbloccaAudio(); cambiaStato(d.st, d.v); }
-  else if (d.att) { S.attrezzi[d.att] = Math.min(9, Math.max(0, (S.attrezzi[d.att] || 0) + +d.d)); applicaAttrezzi(); salva(); vPiano(); }
-  else if (b.id === 'termina' || b.id === 'chiudi') { if (b.id === 'chiudi' || b.dataset.sure) { S.sessione = null; avvisi = []; salva(); schermo(false); location.hash = 'piano'; mostra(); } else { b.dataset.sure = '1'; b.textContent = 'Tocca di nuovo per terminare'; } }
+  else if (d.att) { S.attrezzi[d.att] = Math.min(9, Math.max(0, (S.attrezzi[d.att] || 0) + +d.d)); applicaAttrezzi(); salva(); vMenu(); }
+  else if (b.id === 'termina' || b.id === 'chiudi') {
+    if (b.id !== 'chiudi' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tocca di nuovo per terminare'; return; }
+    // un menu usa e getta sparisce quando chiudi la cottura
+    const m = S.menu.find(x => x.id === S.sessione?.menu);
+    S.sessione = null; avvisi = [];
+    if (m?.usaEGetta) { S.menu = S.menu.filter(x => x !== m); if (S.menuAttivo === m.id) S.menuAttivo = S.menu[0]?.id || null; }
+    salva(); schermo(false); location.hash = 'menu'; mostra();
+  }
 });
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset;
-  if (d.sel) { const r = ricetta(d.sel); if (t.checked) S.sel[r.id] = S.sel[r.id] || r.porzioni; else delete S.sel[r.id]; salva(); }
-  else if (d.ant) { S.anticipo[d.ant] = t.checked; salva(); vPiano(); }
-  else if (d.sp) { S.spesaOk[d.sp] = t.checked; salva(); t.closest('li').classList.toggle('ok', t.checked); }
-  else if (t.name === 'modo') { S.modo = t.value; salva(); vPiano(); }
-  else if (t.name === 'vtl') { S.vistaTl = t.value; salva(); vPiano(); }
-  else if (t.id === 'target') { S.target = t.value; salva(); vPiano(); }
-  else if (t.id === 'targetData') { S.targetData = t.value; salva(); vPiano(); }
+  const M = menuAtt();
+  if (d.sel) { const r = ricetta(d.sel); if (t.checked) S.sel[r.id] = S.porz?.[r.id] || r.porzioni; else delete S.sel[r.id]; salva(); vRicette(); }
+  else if (t.id === 'nUeg') { for (const i of ['nNome', 'nData', 'nOra']) $('#' + i).disabled = t.checked; }
+  else if (!M) return;
+  else if (d.ant) { M.anticipo[d.ant] = t.checked; salva(); vMenu(); }
+  else if (d.sp) { M.spesaOk[d.sp] = t.checked; salva(); t.closest('li').classList.toggle('ok', t.checked); }
+  else if (t.name === 'modo') { M.modo = t.value; salva(); vMenu(); }
+  else if (t.name === 'vtl') { S.vistaTl = t.value; salva(); vMenu(); }
+  else if (t.id === 'target' || t.id === 'mOra') { M.ora = t.value || '20:00'; salva(); vMenu(); }
+  else if (t.id === 'targetData') { M.data = t.value; salva(); vMenu(); }
+  else if (t.id === 'mData') { M.data = t.value; M.modo = t.value ? 'target' : 'ora'; if (t.value) M.usaEGetta = false; salva(); vMenu(); }
+  else if (t.id === 'mNome') { M.nome = t.value.trim().slice(0, 60) || M.nome; salva(); vMenu(); }
+  else if (t.id === 'mUeg') { M.usaEGetta = t.checked; salva(); vMenu(); }
 });
 function importa() {
   const msg = $('#impMsg');
@@ -605,7 +726,19 @@ async function start(d) {
     LIB.baseTec = new Set(Object.keys(LIB.tecniche));
     LIB.base = rs;
   } catch (e) { $('#main').innerHTML = `<p class="warn">Non riesco a caricare le ricette (${esc(e.message)}).</p>`; return; }
-  if (!S.init) { for (const r of LIB.base) S.sel[r.id] = r.porzioni; S.init = true; }
+  if (!Array.isArray(S.menu)) {
+    // dati della versione precedente (una sola selezione globale): diventano il primo menu
+    S.menu = [];
+    const rs = Object.entries(S.sel || {}).map(([id, porzioni]) => ({ id, porzioni }));
+    if (rs.length) {
+      const m = nuovoMenu({ nome: 'Il mio primo menu', data: S.modo === 'target' ? S.targetData : '', ora: S.target, ricette: rs });
+      m.modo = S.modo === 'target' ? 'target' : 'ora'; m.anticipo = S.anticipo || {}; m.spesaOk = S.spesaOk || {};
+      if (S.sessione) S.sessione.menu = m.id;
+    }
+    for (const k of ['anticipo', 'modo', 'target', 'targetData', 'spesaOk']) delete S[k];
+    S.sel = {}; S.init = true;
+  }
+  if (!S.init) { nuovoMenu({ nome: 'Menu di prova', ricette: LIB.base.map(r => ({ id: r.id, porzioni: r.porzioni })) }); S.sel = {}; S.init = true; }
   applicaAttrezzi(); caricaTecnicheImportate(); salva();
   H?.snapshot(() => S);
   mostra();
