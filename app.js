@@ -103,6 +103,7 @@ const allergeniDi = r => Array.isArray(r.allergeni) ? new Set(r.allergeni) : nul
 const senza = (r, a) => { const s = allergeniDi(r); return s ? !s.has(a) : a === 'glutine' && Array.isArray(r.diete) && r.diete.includes('senza glutine'); };
 const durataRicetta = r => { const l = Plan.passi([{ r }]); const o = Plan.pianifica(l, { t0: 0 }); return Math.max(0, ...Object.values(o).map(q => q.e)); };
 const TEMPI = [30, 60, 90];
+const MOSTRA = [['speciali', 'Speciali'], ['allergeni', 'Allergeni'], ['attrezzi', 'Attrezzi']];
 const PORTATE_F = [['antipasto', 'Antipasti'], ['primo', 'Primi'], ['secondo', 'Secondi'], ['contorno', 'Contorni'], ['dolce', 'Dolci'], ['altro', 'Altro']];
 // filtri: { diete: [...], allergeni: [...] da escludere, tempo: minuti o 0, portate: [...] }
 const filtri = () => { const f = S.filtri || {}; return { diete: Array.isArray(f.diete) ? f.diete : [], allergeni: Array.isArray(f.allergeni) ? f.allergeni : [], tempo: TEMPI.includes(f.tempo) ? f.tempo : 0, portate: Array.isArray(f.portate) ? f.portate : [] }; };
@@ -389,21 +390,25 @@ function vRicette() {
   <h1>Ricette</h1>
   <p class="lead">Scegli i piatti e crea un menu: avrai il piano, la spesa e la guida in cucina.</p>
   ${filtriHtml()}
+  <div class="mostra" role="group" aria-label="Cosa mostrare nelle schede"><span>Mostra</span>${MOSTRA.map(([k, n]) => `<button data-mostra="${k}" role="switch" aria-checked="${!!S.mostra?.[k]}"><i aria-hidden="true"></i>${n}</button>`).join('')}</div>
   <p class="meta">${viste.length === tutte.length ? `${tutte.length} ricette` : `${viste.length} di ${tutte.length} ricette`}${nascosteSel ? ` · ${nascosteSel} ${nascosteSel === 1 ? 'piatto selezionato è nascosto' : 'piatti selezionati sono nascosti'} dai filtri` : ''}</p>
   ${viste.length ? '' : '<p class="lead">Nessuna ricetta corrisponde a tutti i filtri scelti.</p>'}
   <div class="grid">${viste.map(r => {
     const on = !!S.sel[r.id], al = allergeniDi(r), por = S.sel[r.id] || S.porz?.[r.id] || r.porzioni;
-    const extra = (r.tag || []).filter(t => !DIETE.includes(t) && t !== 'senza glutine' && t !== corsoDi(r) && !ALL_ID.includes(t));
+    const mo = S.mostra || {}, diete = [...DIETE.filter(d => dieteDi(r).has(d)).slice(0, 1), ...(senza(r, 'glutine') ? ['senza glutine'] : [])], att = serveA(r);
     return `
     <article class="card ${on ? 'sel' : ''}" style="--c:${colore(r.id)}" data-card="${esc(r.id)}">
       <div class="hd"><div class="tt"><h2>${esc(r.titolo)}</h2>
-        <p class="meta">${durata(tot(r))} · ${esc(portataDi(r))}${extra.map(t => ' · ' + esc(t)).join('')}</p></div>
+        <p class="meta">${esc(portataDi(r))}</p></div>
       <button class="chk" data-selb="${esc(r.id)}" role="checkbox" aria-checked="${on}" aria-label="Seleziona ${esc(r.titolo)}">✓</button></div>
       ${r.descrizione ? `<p class="desc">${esc(r.descrizione)}</p>` : ''}
-      <p class="tags">${DIETE.filter(d => dieteDi(r).has(d)).slice(0, 1).map(d => `<span class="dieta">${esc(d)}</span>`).join('')}${senza(r, 'glutine') ? '<span class="dieta">senza glutine</span>' : ''}${al ? (al.size ? `<span class="cont">Contiene: ${ALLERGENI.filter(([a]) => al.has(a)).map(([, n]) => esc(n)).join(', ')}</span>` : '<span class="cont">Nessun allergene dichiarato</span>') : '<span class="cont">Allergeni non indicati</span>'}</p>
+      ${mo.speciali || mo.allergeni || mo.attrezzi ? `<dl class="info">
+        ${mo.speciali ? `<dt>Speciali</dt><dd>${diete.length ? diete.map(esc).join(', ') : '—'}</dd>` : ''}
+        ${mo.allergeni ? `<dt>Allergeni</dt><dd>${al ? (al.size ? ALLERGENI.filter(([a]) => al.has(a)).map(([, n]) => esc(n)).join(', ') : 'nessuno') : 'non indicati'}</dd>` : ''}
+        ${mo.attrezzi ? `<dt>Attrezzi</dt><dd>${att.length ? att.map(a => S.attrezzi[a] ? esc(NOME_ATT[a]) : `<span class="miss">${esc(NOME_ATT[a])} (non ce l'hai)</span>`).join(', ') : '—'}</dd>` : ''}
+      </dl>` : ''}
       ${on ? `<div class="cf"><span>Porzioni</span><div class="por"><button data-por="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${por}</b><button data-por="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div></div>` : ''}
-      <details id="pd-${esc(r.id)}" ${aperti['pd-' + r.id] ? 'open' : ''}><summary>${r.passaggi.length} passaggi e attrezzi</summary>
-        ${serveA(r).length ? `<p class="meta">Usa: ${serveA(r).map(a => S.attrezzi[a] ? esc(NOME_ATT[a]) : `<span class="miss">${esc(NOME_ATT[a])} (non ce l'hai)</span>`).join(', ')}</p>` : ''}
+      <details id="pd-${esc(r.id)}" ${aperti['pd-' + r.id] ? 'open' : ''}><summary><span>${r.passaggi.length} passaggi</span><span>${durata(tot(r))}</span></summary>
         <ol>${r.passaggi.map(p => `<li>${esc(p.titolo)} · ${durata(p.durata)} ${badge(p)}${p.anticipabile ? ' <span class="b ant">anticipabile</span>' : ''}${tecnicheDi(p, r).map(t => tecnicaHtml(t, false, true)).join('')}</li>`).join('')}</ol>
         ${S.importate.some(x => x.id === r.id) ? `<button class="link" data-rim="${esc(r.id)}">Rimuovi questa ricetta</button>` : ''}
       </details>
@@ -980,6 +985,7 @@ document.addEventListener('click', e => {
   const M = menuAtt();
   if (d.pzd && M) { cambiaPausa(M, +d.u, pausaDi(M, +d.u) + +d.pzd); return; }
   if (d.por) { const r = ricetta(d.por); const n = Math.max(1, (S.sel[r.id] || r.porzioni) + +d.d); if (S.sel[r.id]) S.sel[r.id] = n; else S.porz = { ...(S.porz || {}), [r.id]: n }; salva(); vRicette(); }
+  else if (d.mostra) { S.mostra = { ...(S.mostra || {}), [d.mostra]: !S.mostra?.[d.mostra] }; salva(); vRicette(); }
   else if (d.fg) {
     const f = filtri();
     if (d.fg === 'tempo') f.tempo = f.tempo === +d.fv ? 0 : +d.fv;

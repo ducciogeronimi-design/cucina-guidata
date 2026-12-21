@@ -66,16 +66,23 @@ main{max-width:920px;margin:auto;padding:8px 16px 40px}
 .card h2::before{content:"";flex:none;width:10px;height:10px;border-radius:2px;background:var(--c);transform:translateY(-1px)}
 .card .tt .meta{margin:2px 0 0 18px;font-size:13px}
 .card .desc{margin:0;font-size:14px;color:var(--mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.card .tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0;font-size:12px}
-.card .tags span{padding:2px 7px;border-radius:4px;font-weight:700}
-.card .dieta{background:light-dark(#dff5e9,#16352a);color:light-dark(#17724a,#8fe0b6)}
-.card .cont{background:var(--sur);color:var(--mute);font-weight:600!important}
 .chk{width:30px;height:30px;min-height:0;padding:0;border-radius:6px;background:var(--sur);display:grid;place-items:center;color:transparent;font-size:18px;font-weight:900;line-height:1;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--mute) 45%,transparent)}
 .chk[aria-checked=true]{background:var(--c);color:#fff;box-shadow:none}
 .card .cf{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;font-weight:600;padding:4px 0}
 .card .por{gap:4px}.card .por button{width:34px;min-height:34px;font-size:18px;background:var(--card)}.card .por b{font-size:16px}
 .card details{margin:auto -14px 0;padding:0 14px;border-top:1px solid var(--line)}
-.card details summary{font-size:13px;color:var(--mute);font-weight:600;padding:9px 0;cursor:pointer}
+.card details summary{font-size:13px;color:var(--mute);font-weight:600;padding:9px 0;cursor:pointer;display:flex;justify-content:space-between;gap:10px;list-style:none}
+.card details summary::-webkit-details-marker{display:none}
+.card details summary span:first-child::after{content:" ›";display:inline-block;transition:transform .15s}.card details[open] summary span:first-child::after{transform:rotate(90deg)}
+.card details summary span:last-child{font-variant-numeric:tabular-nums;color:var(--ink)}
+.card .info{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 10px;margin:0;font-size:13px}
+.card .info dt{color:var(--mute);font-weight:600}.card .info dd{margin:0}
+.mostra{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 8px;font-size:14px}
+.mostra>span{color:var(--mute);font-weight:600}
+.mostra button{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0;background:none;font-weight:600;color:var(--ink)}
+.mostra button i{width:34px;height:20px;border-radius:4px;background:var(--line);position:relative;transition:background .15s}
+.mostra button i::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:2px;background:var(--card);transition:transform .15s}
+.mostra button[aria-checked=true] i{background:var(--acc)}.mostra button[aria-checked=true] i::after{transform:translateX(14px)}
 .card details ol{padding-left:20px;font-size:14px;margin-top:0}
 .fpan{background:var(--card);border-radius:8px;box-shadow:var(--sh);padding:0 14px;margin:4px 0 8px}
 .fpan>summary{display:flex;justify-content:space-between;align-items:center;min-height:50px;font-weight:800;cursor:pointer;list-style:none}
@@ -247,7 +254,7 @@ pre{background:var(--sur);padding:14px;border-radius:8px;font-size:12.5px}
 <main id="main" aria-live="polite"><p class="lead">Carico le ricette…</p></main>
 
 <!-- cambia ?v= a ogni rilascio, così i browser non usano i file vecchi in cache -->
-<script src="plan.js?v=20261221w"></script>
-<script src="app.js?v=20261221w"></script>
+<script src="plan.js?v=20261221x"></script>
+<script src="app.js?v=20261221x"></script>
 </body>
 </html>
