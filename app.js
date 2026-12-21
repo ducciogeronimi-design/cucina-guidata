@@ -393,10 +393,10 @@ function vRicette() {
     const on = !!S.sel[r.id], al = allergeniDi(r), por = S.sel[r.id] || S.porz?.[r.id] || r.porzioni;
     const extra = (r.tag || []).filter(t => !DIETE.includes(t) && t !== 'senza glutine' && t !== corsoDi(r) && !ALL_ID.includes(t));
     return `
-    <article class="card ${on ? 'sel' : ''}" style="--c:${colore(r.id)}">
-      <div class="ch"><span class="pt" aria-hidden="true"></span><div class="tt"><h2>${esc(r.titolo)}</h2>
+    <article class="card ${on ? 'sel' : ''}" style="--c:${colore(r.id)}" data-card="${esc(r.id)}">
+      <div class="hd"><div class="tt"><h2>${esc(r.titolo)}</h2>
         <p class="meta">${durata(tot(r))} · ${esc(portataDi(r))}${extra.map(t => ' · ' + esc(t)).join('')}</p></div>
-        <button class="selb" data-selb="${esc(r.id)}" aria-pressed="${on}" aria-label="${on ? 'Togli dalla selezione' : 'Seleziona'} ${esc(r.titolo)}">${on ? '✓ Scelto' : '+ Scegli'}</button></div>
+      <button class="chk" data-selb="${esc(r.id)}" role="checkbox" aria-checked="${on}" aria-label="Seleziona ${esc(r.titolo)}">✓</button></div>
       ${r.descrizione ? `<p class="desc">${esc(r.descrizione)}</p>` : ''}
       <p class="tags">${DIETE.filter(d => dieteDi(r).has(d)).slice(0, 1).map(d => `<span class="dieta">${esc(d)}</span>`).join('')}${senza(r, 'glutine') ? '<span class="dieta">senza glutine</span>' : ''}${al ? (al.size ? `<span class="cont">Contiene: ${ALLERGENI.filter(([a]) => al.has(a)).map(([, n]) => esc(n)).join(', ')}</span>` : '<span class="cont">Nessun allergene dichiarato</span>') : '<span class="cont">Allergeni non indicati</span>'}</p>
       ${on ? `<div class="cf"><span>Porzioni</span><div class="por"><button data-por="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${por}</b><button data-por="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div></div>` : ''}
@@ -616,7 +616,7 @@ async function locandinaInvitati(M) {
   if (comuni.length) {
     const testo = 'Tutto il menu è ' + comuni.join(', ');
     x.font = FNT(600, 28); const w = x.measureText(testo).width + 48;
-    x.fillStyle = '#16352a'; x.beginPath(); x.roundRect(pad, H - 150, w, 56, 28); x.fill();
+    x.fillStyle = '#16352a'; x.beginPath(); x.roundRect(pad, H - 150, w, 56, 8); x.fill();
     x.fillStyle = '#8fe0b6'; x.fillText(testo, pad + 24, H - 112);
   }
   x.font = FNT(400, 22); x.fillStyle = '#6b6b70'; x.fillText('Cucina guidata', pad, H - 50);
@@ -653,14 +653,14 @@ async function locandinaProgramma(M) {
   righe.forEach(({ z, o, u }) => {
     if (u) {
       // uscita di una portata: riga scura, con il tempo da seduto o in cucina fino alla successiva
-      x.fillStyle = '#151515'; x.beginPath(); x.roundRect(pad - 20, y - 46, W - pad * 2 + 40, rh + 4, 16); x.fill();
+      x.fillStyle = '#151515'; x.beginPath(); x.roundRect(pad - 20, y - 46, W - pad * 2 + 40, rh + 4, 8); x.fill();
       x.font = FNT(800, 28); x.fillStyle = '#fff'; x.fillText(ora(P.inizio + u.s * 1000), pad, y);
       const nota = u.seduto < 60 ? 'resti in cucina' : u.cucina < 60 ? `seduto ${durata(u.e - u.s)}` : `seduto ${durata(u.seduto)} · cucina ${durata(u.cucina)}`;
       x.font = FNT(600, 22); x.fillStyle = u.seduto < 60 ? '#ffb199' : '#8fe3b5'; x.textAlign = 'right'; x.fillText(nota, W - pad, y); const ln = x.measureText(nota).width; x.textAlign = 'left';
       x.font = FNT(800, 28); x.fillStyle = '#fff'; x.fillText(taglia(x, 'In tavola · ' + u.nome, W - pad - ln - 30 - (pad + 150)), pad + 150, y);
       y += rh; pari = 0; return;
     }
-    if (pari++ % 2 === 0) { x.fillStyle = '#ebe9e3'; x.beginPath(); x.roundRect(pad - 20, y - 44, W - pad * 2 + 40, rh, 14); x.fill(); }
+    if (pari++ % 2 === 0) { x.fillStyle = '#ebe9e3'; x.beginPath(); x.roundRect(pad - 20, y - 44, W - pad * 2 + 40, rh, 6); x.fill(); }
     x.font = FNT(800, 28); x.fillStyle = '#151515'; x.fillText(ora(P.inizio + o.s * 1000), pad, y);
     x.fillStyle = colore(z.r.id); x.strokeStyle = colore(z.r.id); x.lineWidth = 4;
     x.beginPath(); x.arc(pad + 122, y - 10, 10, 0, Math.PI * 2); z.tipo === 'attivo' ? x.fill() : x.stroke();
@@ -919,6 +919,12 @@ function tick() {
 
 // ---------- eventi ----------
 document.addEventListener('click', e => {
+  const card = e.target.closest('.card[data-card]');
+  if (card && !e.target.closest('button, a, input, select, details, label')) {
+    const r = ricetta(card.dataset.card);
+    if (r) { if (S.sel[r.id]) delete S.sel[r.id]; else S.sel[r.id] = S.porz?.[r.id] || r.porzioni; salva(); vRicette(); }
+    return;
+  }
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset, ses = S.sessione;
   const M = menuAtt();
