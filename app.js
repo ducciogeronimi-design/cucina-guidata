@@ -442,11 +442,11 @@ function servizioHtml(P) {
     const stato = mai ? `<b class="no">Resti in cucina</b>: ${esc(cosa.join(', '))}.`
       : tutto ? `<b class="si">Puoi sederti</b> per ${durata(fin)}.`
       : `<b class="si">Seduto ${durata(u.seduto)}</b>, <b class="no">in cucina ${durata(u.cucina)}</b>: ${esc(cosa.join(', '))}.`;
-    return `${i ? `<li class="pausa"><span>Pausa</span><div class="pz" data-pz="${u.u}" aria-label="Minuti di pausa prima di ${esc(u.nome)}"><button data-pzd="-5" data-u="${u.u}" aria-label="5 minuti in meno">−</button><output data-pzv="${u.u}" tabindex="0" role="spinbutton" aria-valuemin="0" aria-valuemax="180" aria-valuenow="${u.pausa}" aria-label="Pausa prima di ${esc(u.nome)}, in minuti">${u.pausa} min</output><button data-pzd="5" data-u="${u.u}" aria-label="5 minuti in più">+</button></div></li>` : ''}
-    <li class="usc" data-u="${u.u}">${P.uscite.length > 1 ? `<button class="grip" data-grip="${u.u}" aria-label="Sposta ${esc(u.nome)}: trascina, oppure usa le frecce su e giù">⠿</button>` : '<span></span>'}<time>${t}</time><span><b>${esc(u.nome)}</b> in tavola<small>${u.ids.map(id => esc(ricetta(id)?.titolo)).join(', ')}</small><span class="sed">${stato}</span></span></li>`;
+    return `${i ? `<li class="pausa"><span>Pausa di ${u.pausa} min</span></li>` : ''}
+    <li class="usc" data-u="${u.u}"><time>${t}</time><span><b>${esc(u.nome)}</b> in tavola<small>${u.ids.map(id => esc(ricetta(id)?.titolo)).join(', ')}</small><span class="sed">${stato}</span></span></li>`;
   };
   return `<h2>Il servizio</h2>
-  <p class="lead">Ogni piatto è pronto quando esce la sua portata. Trascina ⠿ per cambiare l'ordine delle portate; la pausa tra una e l'altra va a passi di 5 minuti.</p>
+  <p class="lead">Ogni piatto è pronto quando esce la sua portata. L'ordine delle portate e le pause si cambiano nell'elenco dei piatti in cima alla pagina.</p>
   <ol class="serv">${P.uscite.map(riga).join('')}</ol>`;
 }
 // sposta l'uscita u nella posizione i (tra le uscite presenti) e salva il nuovo ordine
@@ -716,6 +716,36 @@ function mostraLocandina(c, titolo) {
 }
 
 // ---------- vista Menu ----------
+// Elenco dei piatti raggruppati per portata, nell'ordine del servizio, con le pause tra una
+// portata e l'altra. Si trascina ⠿ sulla portata per cambiarne l'ordine e ⠿ sul piatto per
+// spostarlo (anche in un'altra portata).
+function menuListaHtml(M, P) {
+  if (!M.ricette.length) return '';
+  const usc = servizio(M), orari = Object.fromEntries((P.uscite || []).map(u => [u.u, u.s]));
+  const piatto = x => { const r = ricetta(x.id); if (!r) return ''; return `<li class="dish" data-rid="${esc(r.id)}" style="--c:${colore(r.id)}">
+      <button class="grip dg" data-dgrip="${esc(r.id)}" aria-label="Sposta ${esc(r.titolo)}: trascina">⠿</button>
+      <span class="nm">${esc(r.titolo)}</span>
+      <select data-mcorso="${esc(r.id)}" aria-label="Portata di ${esc(r.titolo)}">${CORSI_TUTTI.map(([c, uno]) => `<option value="${c}" ${corsoMenu(x) === c ? 'selected' : ''}>${esc(uno)}</option>`).join('')}</select>
+      <div class="por"><button data-mpor="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${x.porzioni}</b><button data-mpor="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div>
+      <button class="link" data-mrim="${esc(r.id)}">Togli</button></li>`; };
+  return `<ol class="ml">${usc.map((g, i) => `${i ? `<li class="pausa"><span>Pausa</span><div class="pz" data-pz="${g.u}"><button data-pzd="-5" data-u="${g.u}" aria-label="5 minuti in meno">−</button><output data-pzv="${g.u}" tabindex="0" role="spinbutton" aria-valuemin="0" aria-valuemax="180" aria-valuenow="${g.pausa}" aria-label="Pausa prima di ${esc(g.nome)}, in minuti">${g.pausa} min</output><button data-pzd="5" data-u="${g.u}" aria-label="5 minuti in più">+</button></div><small>prima di ${esc(g.nome.toLowerCase())}</small></li>` : ''}
+    <li class="grp" data-u="${g.u}"><div class="gh">${usc.length > 1 ? `<button class="grip" data-grip="${g.u}" aria-label="Sposta ${esc(g.nome)}: trascina, oppure frecce su e giù">⠿</button>` : ''}<b>${esc(g.nome)}</b>${orari[g.u] != null ? `<time>${ora(P.inizio + orari[g.u] * 1000)}</time>` : ''}</div>
+      <ul class="dl">${M.ricette.filter(x => g.ids.includes(x.id)).map(piatto).join('')}</ul></li>`).join('')}</ol>`;
+}
+// portata da dare a un piatto che entra nell'uscita u
+const CORSO_USCITA = { 0: 'antipasto', 1: 'primo', 2: 'secondo', 3: 'dolce' };
+function spostaPiatto(M, rid, u, primaDi) {
+  const x = M.ricette.find(y => y.id === rid); if (!x) return;
+  if (USCITA[corsoMenu(x)] !== u) x.corso = CORSO_USCITA[u];
+  const resto = M.ricette.filter(y => y !== x);
+  let i = primaDi ? resto.findIndex(y => y.id === primaDi) : -1;
+  if (i < 0) { // in fondo alla sua portata
+    const ultimi = resto.map((y, j) => USCITA[corsoMenu(y)] === u ? j : -1).filter(j => j >= 0);
+    i = ultimi.length ? ultimi[ultimi.length - 1] + 1 : resto.length;
+  }
+  resto.splice(i, 0, x); M.ricette = resto; salva(); vMenu();
+}
+
 function vMenu() {
   const M = menuAtt() || S.menu[0] || null;
   if (M && S.menuAttivo !== M.id) { S.menuAttivo = M.id; salva(); }
@@ -730,7 +760,7 @@ function vMenu() {
   </details>
   <h1>${esc(M.nome)}</h1>
   <p class="meta">${esc(descMenu(M))}${sesQui ? ' · <b>cottura in corso</b>' : ''}</p>
-  <ul class="piatti">${M.ricette.map(x => { const r = ricetta(x.id); return r ? `<li style="--c:${colore(r.id)}"><span>${esc(r.titolo)}</span><select data-mcorso="${esc(r.id)}" aria-label="Portata di ${esc(r.titolo)}">${CORSI_TUTTI.map(([c, uno]) => `<option value="${c}" ${corsoMenu(x) === c ? 'selected' : ''}>${esc(uno)}</option>`).join('')}</select><div class="por"><button data-mpor="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${x.porzioni}</b><button data-mpor="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div><button class="link" data-mrim="${esc(r.id)}">Togli</button></li>` : ''; }).join('')}</ul>
+  ${menuListaHtml(M, P)}
   ${M.ricette.length ? `<div class="loc"><button data-loc="invitati">Locandina per gli invitati</button><button data-loc="programma">Programma della serata</button></div>` : ''}
   <details id="medit" ${aperti.medit ? 'open' : ''}><summary>Modifica il menu</summary>
     <div class="form"><label>Nome <input id="mNome" value="${esc(M.nome)}" maxlength="60" autocomplete="off"></label>
@@ -1116,7 +1146,11 @@ document.addEventListener('pointerdown', e => {
   const g = e.target.closest('[data-grip]'), v = e.target.closest('[data-pzv]');
   if (g) {
     const li = g.closest('li'), lista = li.parentElement;
-    trasc = { tipo: 'portata', u: +g.dataset.grip, li, lista, y0: e.clientY, voci: [...lista.querySelectorAll('li.usc')] };
+    trasc = { tipo: 'portata', u: +g.dataset.grip, li, lista, y0: e.clientY, voci: [...lista.querySelectorAll(':scope > li[data-u]')] };
+    lista.classList.add('drag'); li.classList.add('preso');
+  } else if (e.target.closest('[data-dgrip]')) {
+    const li = e.target.closest('li.dish'), lista = li.closest('.ml');
+    trasc = { tipo: 'piatto', rid: li.dataset.rid, li, lista, y0: e.clientY };
     lista.classList.add('drag'); li.classList.add('preso');
   } else if (v) trasc = { tipo: 'pausa', u: +v.dataset.pzv, out: v, y0: e.clientY, v0: pausaDi(M, +v.dataset.pzv), val: pausaDi(M, +v.dataset.pzv) };
   else return;
@@ -1132,6 +1166,18 @@ document.addEventListener('pointermove', e => {
     if (i < 0) i = altre.length;
     trasc.dest = i;
     altre.forEach((x, j) => { x.classList.toggle('sopra', j === i); x.classList.toggle('sotto', i === altre.length && j === altre.length - 1); });
+  } else if (trasc.tipo === 'piatto') {
+    trasc.li.style.transform = `translateY(${dy}px)`;
+    const y = e.clientY, gruppi = [...trasc.lista.querySelectorAll('li.grp')];
+    // gruppo più vicino al dito, poi la posizione tra i suoi piatti
+    let g = gruppi.find(x => { const r = x.getBoundingClientRect(); return y >= r.top && y <= r.bottom; });
+    if (!g) g = gruppi.reduce((a, x) => { const r = x.getBoundingClientRect(), d = Math.min(Math.abs(y - r.top), Math.abs(y - r.bottom)); return !a || d < a.d ? { x, d } : a; }, null)?.x;
+    const piatti = [...g.querySelectorAll('li.dish')].filter(x => x !== trasc.li);
+    const prima = piatti.find(x => { const r = x.getBoundingClientRect(); return y < r.top + r.height / 2; });
+    trasc.dest = { u: +g.dataset.u, prima: prima?.dataset.rid || null };
+    trasc.lista.querySelectorAll('.sopra,.sotto,.qui').forEach(x => x.classList.remove('sopra', 'sotto', 'qui'));
+    g.classList.add('qui');
+    if (prima) prima.classList.add('sopra'); else if (piatti.length) piatti[piatti.length - 1].classList.add('sotto');
   } else {
     trasc.val = Math.min(180, Math.max(0, trasc.v0 - Math.round(dy / 18) * 5));
     trasc.out.textContent = trasc.val + ' min';
@@ -1142,6 +1188,7 @@ const fineTrasc = () => {
   const t = trasc, M = menuAtt(); trasc = null;
   if (!M) return;
   if (t.tipo === 'portata') { t.lista.classList.remove('drag'); if (t.dest != null) spostaUscita(M, t.u, t.dest); else vMenu(); }
+  else if (t.tipo === 'piatto') { t.lista.classList.remove('drag'); if (t.dest) spostaPiatto(M, t.rid, t.dest.u, t.dest.prima); else vMenu(); }
   else if (t.val !== t.v0) cambiaPausa(M, t.u, t.val);
 };
 document.addEventListener('pointerup', fineTrasc);
