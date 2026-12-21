@@ -70,6 +70,11 @@ details{margin-top:10px}summary{cursor:pointer;min-height:40px;display:flex;alig
 .b.att{background:light-dark(#ffe1d8,#4a2018);color:light-dark(#b4321a,#ffb39f)}.b.pas{background:light-dark(#e3ecff,#1d2a44);color:light-dark(#2b56b8,#a9c1ff)}.b.ant{background:light-dark(#fff1c7,#3d3214);color:light-dark(#8a6400,#ffd970)}
 .filtri{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 6px}.filtri button{background:var(--card);box-shadow:var(--sh)}.filtri button.on{background:var(--ink);color:var(--bg)}
 .diete{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.diete span{font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;background:light-dark(#dff5e9,#16352a);color:light-dark(#17724a,#8fe0b6)}
+.loc{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.loc button{background:var(--card);box-shadow:var(--sh)}
+.overlay{position:fixed;inset:0;z-index:30;background:rgb(0 0 0/.72);overflow:auto;padding:16px}
+.ov-in{max-width:560px;margin:auto;background:var(--card);border-radius:24px;padding:16px;display:grid;gap:12px}
+.ov-in img{width:100%;height:auto;border-radius:14px;display:block}
+.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;background:var(--sur);font-weight:600;text-decoration:none}
 .imp{margin-top:28px;background:var(--card);border-radius:20px;padding:4px 18px 14px;box-shadow:var(--sh)}
 textarea{width:100%;font:13px/1.4 ui-monospace,Menlo,monospace;padding:12px;border-radius:14px;border:0;background:var(--sur);margin:8px 0}
 .selbar{position:sticky;bottom:calc(var(--nav) + env(safe-area-inset-bottom));margin:20px -16px 0;z-index:5}
@@ -176,7 +181,7 @@ pre{background:var(--sur);padding:14px;border-radius:16px;font-size:12.5px}
 <main id="main" aria-live="polite"><p class="lead">Carico le ricette…</p></main>
 
 <!-- cambia ?v= a ogni rilascio, così i browser non usano i file vecchi in cache -->
-<script src="plan.js?v=20261221c"></script>
-<script src="app.js?v=20261221c"></script>
+<script src="plan.js?v=20261221d"></script>
+<script src="app.js?v=20261221d"></script>
 </body>
 </html>

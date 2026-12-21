@@ -426,6 +426,143 @@ function spesaHtml(M) {
   <textarea id="copTxt" class="hid" readonly></textarea>`;
 }
 
+// ---------- locandine (immagini PNG disegnate su canvas) ----------
+const CORSI = [['antipasto', 'Antipasto', 'Antipasti'], ['primo', 'Primo', 'Primi'], ['secondo', 'Secondo', 'Secondi'], ['contorno', 'Contorno', 'Contorni'], ['dolce', 'Dolce', 'Dolci']];
+const corsoDi = r => { const t = (r.tag || []).map(x => String(x).toLowerCase()); return (CORSI.find(([c]) => t.includes(c)) || ['altro'])[0]; };
+const FNT = (w, px) => `${w} ${px}px "Plus Jakarta Sans", system-ui, sans-serif`;
+// accorcia con i puntini se il testo non entra nella larghezza
+function taglia(ctx, testo, larg) {
+  testo = String(testo || '');
+  if (ctx.measureText(testo).width <= larg) return testo;
+  while (testo.length > 1 && ctx.measureText(testo + '…').width > larg) testo = testo.slice(0, -1);
+  return testo.trimEnd() + '…';
+}
+function aCapo(ctx, testo, larg) {
+  const out = []; let riga = '';
+  for (const p of String(testo || '').split(/\s+/).filter(Boolean)) {
+    const prova = riga ? riga + ' ' + p : p;
+    if (ctx.measureText(prova).width > larg && riga) { out.push(riga); riga = p; } else riga = prova;
+  }
+  if (riga) out.push(riga);
+  return out;
+}
+async function caricaFont() { try { await Promise.all(['400', '600', '800'].map(w => document.fonts.load(FNT(w, 40)))); } catch (e) { } }
+function quandoMenu(M, P) {
+  const fine = P.inizio + P.M * 1000;
+  return M.data ? `${dataLunga(M.data)} · ore ${M.ora || '20:00'}` : `${new Date(fine).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })} · ore ${ora(fine)}`;
+}
+
+// Locandina per gli invitati: nome, data, piatti per portata, diete comuni.
+async function locandinaInvitati(M) {
+  await caricaFont();
+  const W = 1080, H = 1350, pad = 90, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), sel = scelteMenu(M), P = calcolaPiano(M);
+  x.fillStyle = '#151515'; x.fillRect(0, 0, W, H);
+  // una fila di "piatti" nei colori delle ricette, in alto a destra, sopra il titolo
+  sel.slice(0, 6).forEach(({ r }, i) => { x.fillStyle = colore(r.id); x.beginPath(); x.arc(W - pad - 46 - i * 84, 118, 42, 0, Math.PI * 2); x.fill(); x.strokeStyle = '#151515'; x.lineWidth = 6; x.stroke(); });
+  x.globalAlpha = 1;
+  const gruppi = [...CORSI, ['altro', 'Altro', 'Altro']].map(([c, uno, piu]) => ({ nome: '', uno, piu, piatti: sel.filter(({ r }) => corsoDi(r) === c) })).filter(g => g.piatti.length);
+  const comuni = DIETE.filter(d => sel.length && sel.every(({ r }) => dieteDi(r).has(d)));
+  // impagina con una scala che si riduce finché tutto entra
+  const impagina = (k, disegna) => {
+    let y = 330;
+    x.font = FNT(800, 112 * k); const tit = aCapo(x, M.nome, W - pad * 2);
+    if (disegna) { x.fillStyle = '#fff'; tit.forEach((t, i) => x.fillText(t, pad, y + i * 112 * k)); }
+    y += (tit.length - 1) * 112 * k + 64 * k;
+    x.font = FNT(600, 36 * k); if (disegna) { x.fillStyle = '#ff7a5c'; x.fillText(quandoMenu(M, P), pad, y); }
+    y += 90 * k;
+    for (const g of gruppi) {
+      x.font = FNT(600, 26 * k); if (disegna) { x.fillStyle = '#9d9da3'; x.fillText(g.piatti.length > 1 ? g.piu : g.uno, pad, y); }
+      y += 52 * k;
+      for (const { r } of g.piatti) {
+        x.font = FNT(800, 48 * k); const tt = aCapo(x, r.titolo, W - pad * 2 - 36);
+        if (disegna) { x.fillStyle = colore(r.id); x.beginPath(); x.arc(pad + 10, y - 16 * k, 10 * k, 0, Math.PI * 2); x.fill(); x.fillStyle = '#fff'; tt.forEach((t, i) => x.fillText(t, pad + 36, y + i * 56 * k)); }
+        y += (tt.length - 1) * 56 * k + 40 * k;
+        x.font = FNT(400, 27 * k); const dd = aCapo(x, r.descrizione || '', W - pad * 2 - 36).slice(0, 2);
+        if (disegna) { x.fillStyle = '#c9c9ce'; dd.forEach((t, i) => x.fillText(t, pad + 36, y + i * 36 * k)); }
+        y += dd.length * 36 * k + 30 * k;
+      }
+      y += 18 * k;
+    }
+    return y;
+  };
+  let k = 1; while (k > 0.55 && impagina(k, false) > H - 170) k -= 0.05;
+  impagina(k, true);
+  if (comuni.length) {
+    const testo = 'Tutto il menu è ' + comuni.join(', ');
+    x.font = FNT(600, 28); const w = x.measureText(testo).width + 48;
+    x.fillStyle = '#16352a'; x.beginPath(); x.roundRect(pad, H - 150, w, 56, 28); x.fill();
+    x.fillStyle = '#8fe0b6'; x.fillText(testo, pad + 24, H - 112);
+  }
+  x.font = FNT(400, 22); x.fillStyle = '#6b6b70'; x.fillText('Cucina guidata', pad, H - 50);
+  return c;
+}
+
+// Programma della serata: orari e passaggi, per chi cucina.
+async function locandinaProgramma(M) {
+  await caricaFont();
+  const P = calcolaPiano(M), righe = P.lista.map(z => ({ z, o: P.out[z.k] })).sort((a, b) => a.o.s - b.o.s);
+  const ant = scelteMenu(M).flatMap(({ r }) => r.passaggi.filter(p => M.anticipo?.[r.id + ':' + p.id]).map(p => ({ r, p })));
+  const W = 1080, pad = 80, rh = 66, testa = 370, hAnt = ant.length ? 90 + ant.length * 50 : 0;
+  const H = testa + hAnt + 90 + righe.length * rh + 120;
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  x.fillStyle = '#f4f3ef'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#ff5a36'; x.fillRect(0, 0, W, 14);
+  x.fillStyle = '#6b6b70'; x.font = FNT(600, 28); x.fillText('Programma', pad, 110);
+  x.fillStyle = '#151515'; x.font = FNT(800, 76); x.fillText(aCapo(x, M.nome, W - pad * 2)[0] || '', pad, 195);
+  x.font = FNT(600, 32); x.fillStyle = '#c2401f';
+  x.fillText(`Si parte ${quando(P.inizio)} · in tavola ${quando(P.inizio + P.M * 1000)}`, pad, 255);
+  x.font = FNT(400, 24); x.fillStyle = '#6b6b70';
+  x.fillText(`${durata(P.M)} in tutto, di cui ${durata(P.mani)} con le mani occupate`, pad, 300);
+  x.fillText('● mani occupate     ○ va da solo', pad, 338);
+  let y = testa;
+  if (ant.length) {
+    x.font = FNT(800, 32); x.fillStyle = '#151515'; x.fillText('Già fatto prima', pad, y + 30); y += 80;
+    for (const { r, p } of ant) { x.font = FNT(600, 28); x.fillStyle = '#151515'; x.fillText(taglia(x, '✓ ' + p.titolo, 560), pad, y); x.font = FNT(400, 24); x.fillStyle = '#6b6b70'; x.textAlign = 'right'; x.fillText(taglia(x, r.titolo, 320), W - pad, y); x.textAlign = 'left'; y += 50; }
+    y += 10;
+  }
+  x.font = FNT(800, 32); x.fillStyle = '#151515'; x.fillText('Il giorno stesso', pad, y + 30); y += 90;
+  righe.forEach(({ z, o }, i) => {
+    if (i % 2 === 0) { x.fillStyle = '#ebe9e3'; x.beginPath(); x.roundRect(pad - 20, y - 44, W - pad * 2 + 40, rh, 14); x.fill(); }
+    x.font = FNT(800, 28); x.fillStyle = '#151515'; x.fillText(ora(P.inizio + o.s * 1000), pad, y);
+    x.fillStyle = colore(z.r.id); x.strokeStyle = colore(z.r.id); x.lineWidth = 4;
+    x.beginPath(); x.arc(pad + 122, y - 10, 10, 0, Math.PI * 2); z.tipo === 'attivo' ? x.fill() : x.stroke();
+    // a destra: piatto (accorciato) e durata, allineati al margine
+    x.font = FNT(400, 22); x.fillStyle = '#6b6b70';
+    const dur = ' · ' + durata(z.dur), dx = W - pad;
+    const nome = taglia(x, z.r.titolo, 310 - x.measureText(dur).width);
+    x.textAlign = 'right'; x.fillText(nome + dur, dx, y); x.textAlign = 'left';
+    x.font = FNT(600, 28); x.fillStyle = '#151515';
+    x.fillText(taglia(x, z.p.titolo, dx - 330 - (pad + 150)), pad + 150, y);
+    y += rh;
+  });
+  x.font = FNT(400, 22); x.fillStyle = '#8a8a90'; x.fillText('Cucina guidata', pad, H - 50);
+  return c;
+}
+
+function mostraLocandina(c, titolo) {
+  const url = c.toDataURL('image/png');
+  const file = (titolo || 'menu').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.png';
+  const ov = document.createElement('div'); ov.className = 'overlay'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', titolo);
+  ov.innerHTML = `<div class="ov-in"><div class="sbtop"><b>${esc(titolo)}</b><button id="ovChiudi">Chiudi</button></div>
+    <img src="${url}" alt="${esc(titolo)}">
+    <p class="meta">Sul telefono tieni premuta l'immagine per salvarla o condividerla; sul computer usa «Scarica».</p>
+    <div class="sbtop"><button class="pri" id="ovCondividi" hidden>Condividi</button><a class="btnlink" href="${url}" download="${esc(file)}">Scarica PNG</a></div></div>`;
+  document.body.appendChild(ov);
+  const chiudi = () => { ov.remove(); document.removeEventListener('keydown', esci); };
+  const esci = e => { if (e.key === 'Escape') chiudi(); };
+  document.addEventListener('keydown', esci);
+  ov.addEventListener('click', e => { if (e.target === ov) chiudi(); });
+  ov.querySelector('#ovChiudi').onclick = chiudi;
+  c.toBlob(b => {
+    try {
+      const f = new File([b], file, { type: 'image/png' });
+      if (navigator.canShare?.({ files: [f] })) { const bt = ov.querySelector('#ovCondividi'); bt.hidden = false; bt.onclick = () => navigator.share({ files: [f], title: titolo }).catch(() => { }); }
+    } catch (e) { }
+  }, 'image/png');
+  ov.querySelector('#ovChiudi').focus();
+}
+
 // ---------- vista Menu ----------
 function vMenu() {
   const M = menuAtt() || S.menu[0] || null;
@@ -439,6 +576,7 @@ function vMenu() {
   <h1>${esc(M.nome)}</h1>
   <p class="meta">${esc(descMenu(M))}${sesQui ? ' · <b>cottura in corso</b>' : ''}</p>
   <ul class="piatti">${M.ricette.map(x => { const r = ricetta(x.id); return r ? `<li style="--c:${colore(r.id)}"><span>${esc(r.titolo)}</span><div class="por"><button data-mpor="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${x.porzioni}</b><button data-mpor="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div><button class="link" data-mrim="${esc(r.id)}">Togli</button></li>` : ''; }).join('')}</ul>
+  ${M.ricette.length ? `<div class="loc"><button data-loc="invitati">Locandina per gli invitati</button><button data-loc="programma">Programma della serata</button></div>` : ''}
   <details id="medit" ${aperti.medit ? 'open' : ''}><summary>Modifica il menu</summary>
     <div class="form"><label>Nome <input id="mNome" value="${esc(M.nome)}" maxlength="60" autocomplete="off"></label>
     <div class="when"><label>Giorno <input type="date" id="mData" value="${esc(M.data || '')}"></label><label>Ora <input type="time" id="mOra" value="${esc(M.ora || '20:00')}"></label></div>
@@ -660,6 +798,7 @@ document.addEventListener('click', e => {
     for (const [id, porzioni] of Object.entries(S.sel)) { const g = M.ricette.find(x => x.id === id); if (g) g.porzioni = porzioni; else M.ricette.push({ id, porzioni }); }
     S.sel = {}; salva(); location.hash = 'menu'; mostra(); scrollTo(0, 0);
   }
+  else if (d.loc && M) { b.disabled = true; (d.loc === 'invitati' ? locandinaInvitati(M) : locandinaProgramma(M)).then(c => mostraLocandina(c, d.loc === 'invitati' ? `Menu · ${M.nome}` : `Programma · ${M.nome}`)).finally(() => { b.disabled = false; }); }
   else if (d.mapri) { S.menuAttivo = d.mapri; salva(); vMenu(); scrollTo(0, 0); }
   else if (d.mpor && M) { const x = M.ricette.find(y => y.id === d.mpor); if (x) x.porzioni = Math.max(1, x.porzioni + +d.d); salva(); vMenu(); }
   else if (d.mrim && M) { M.ricette = M.ricette.filter(y => y.id !== d.mrim); salva(); vMenu(); }
