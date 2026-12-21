@@ -739,7 +739,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 async function start(d) {
   S = d && d.v === 1 ? d : carica();
   try {
-    const [tec, ...rs] = await Promise.all(['tecniche.json', ...FILE].map(f => fetch(f).then(r => { if (!r.ok) throw new Error(f); return r.json(); })));
+    const [tec, ...rs] = await Promise.all(['tecniche.json', ...FILE].map(f => fetch(f, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(f); return r.json(); })));
     LIB.tecniche = Object.fromEntries(tec.tecniche.map(t => [t.id, t]));
     LIB.baseTec = new Set(Object.keys(LIB.tecniche));
     LIB.base = rs;
