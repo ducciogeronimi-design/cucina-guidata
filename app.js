@@ -724,7 +724,10 @@ function vMenu() {
   const sotto = S.sottoMenu === 'spesa' ? 'spesa' : 'piano';
   const P = calcolaPiano(M);
   $('#main').innerHTML = `
-  ${S.menu.length > 1 ? `<nav class="menus" aria-label="I tuoi menu">${S.menu.map(m => `<button data-mapri="${esc(m.id)}" class="${m.id === M.id ? 'on' : ''}"><b>${esc(m.nome)}</b><small>${esc(descMenu(m))}</small></button>`).join('')}</nav>` : ''}
+  <details id="mgest" class="mgest" ${aperti.mgest ? 'open' : ''}><summary>I tuoi menu (${S.menu.length}): apri o elimina</summary>
+    <ul>${S.menu.map(m => `<li class="${m.id === M.id ? 'on' : ''}"><button class="mg-apri" data-mapri="${esc(m.id)}"><b>${esc(m.nome)}</b><small>${esc(descMenu(m))}${S.sessione?.menu === m.id ? ' · cottura in corso' : ''}</small></button><button class="mg-del" data-mdel="${esc(m.id)}">Elimina</button></li>`).join('')}</ul>
+    ${S.menu.length > 1 ? '<button class="link danger" id="mdelTutti">Elimina tutti i menu</button>' : ''}
+  </details>
   <h1>${esc(M.nome)}</h1>
   <p class="meta">${esc(descMenu(M))}${sesQui ? ' · <b>cottura in corso</b>' : ''}</p>
   <ul class="piatti">${M.ricette.map(x => { const r = ricetta(x.id); return r ? `<li style="--c:${colore(r.id)}"><span>${esc(r.titolo)}</span><select data-mcorso="${esc(r.id)}" aria-label="Portata di ${esc(r.titolo)}">${CORSI_TUTTI.map(([c, uno]) => `<option value="${c}" ${corsoMenu(x) === c ? 'selected' : ''}>${esc(uno)}</option>`).join('')}</select><div class="por"><button data-mpor="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${x.porzioni}</b><button data-mpor="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div><button class="link" data-mrim="${esc(r.id)}">Togli</button></li>` : ''; }).join('')}</ul>
@@ -972,10 +975,23 @@ document.addEventListener('click', e => {
   else if (b.id === 'avvia' && M) avviaSessione(calcolaPiano(M), M);
   else if (b.id === 'vaiCucina') { location.hash = 'cucina'; }
   else if (b.id === 'copia' && M) { const txt = Object.values(vociSpesa(M)).filter(v => !M.spesaOk[v.k]).map(v => `- ${v.nome}: ${qta(v.q, v.u)}`).join('\n') || 'Hai già tutto.'; copia(txt, '#copMsg', '#copTxt'); }
+  else if (d.mdel) {
+    const m = S.menu.find(x => x.id === d.mdel); if (!m) return;
+    // conferma con un secondo tocco, senza finestre di dialogo
+    if (!b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('sure'); b.textContent = S.sessione?.menu === m.id ? 'Elimina e chiudi la cottura' : 'Conferma'; return; }
+    if (S.sessione?.menu === m.id) S.sessione = null;
+    S.menu = S.menu.filter(x => x !== m); if (S.menuAttivo === m.id) S.menuAttivo = S.menu[0]?.id || null;
+    aperti.mgest = S.menu.length > 0; salva(); nav(); vMenu();
+  }
+  else if (b.id === 'mdelTutti') {
+    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = `Tocca di nuovo per eliminare tutti i ${S.menu.length} menu`; return; }
+    if (S.sessione) S.sessione = null;
+    S.menu = []; S.menuAttivo = null; aperti.mgest = false; salva(); nav(); vMenu();
+  }
   else if (b.id === 'eliminaMenu' && M) {
     if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tocca di nuovo per eliminare «' + M.nome + '»'; return; }
     if (S.sessione?.menu === M.id) S.sessione = null;
-    S.menu = S.menu.filter(m => m !== M); S.menuAttivo = S.menu[0]?.id || null; salva(); vMenu();
+    S.menu = S.menu.filter(m => m !== M); S.menuAttivo = S.menu[0]?.id || null; salva(); nav(); vMenu();
   }
   else if (d.rim) { S.importate = S.importate.filter(r => r.id !== d.rim); delete S.sel[d.rim]; salva(); vRicette(); }
   else if (b.id === 'impBtn') importa();

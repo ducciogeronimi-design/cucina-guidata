@@ -117,6 +117,16 @@ textarea{width:100%;font:13px/1.4 ui-monospace,Menlo,monospace;padding:12px;bord
 .menus{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;margin-bottom:4px}
 .menus button{flex:none;display:grid;text-align:left;padding:10px 16px;border-radius:8px;min-height:56px;max-width:240px;background:var(--card);box-shadow:var(--sh)}
 .menus button small{color:var(--mute);font-size:12px;font-weight:500}.menus button.on{background:var(--ink);color:var(--bg)}.menus button.on small{color:inherit;opacity:.75}
+.mgest{background:var(--card);border-radius:8px;box-shadow:var(--sh);padding:0 14px;margin:0 0 12px}
+.mgest>summary{min-height:46px;display:flex;align-items:center;font-size:14px;font-weight:700;color:var(--mute);cursor:pointer}
+.mgest ul{list-style:none;padding:0;margin:0 0 8px}
+.mgest li{display:flex;align-items:center;gap:10px;padding:8px 0}.mgest li+li{border-top:1px solid var(--line)}
+.mgest .mg-apri{flex:1;min-width:0;display:grid;text-align:left;background:none;padding:4px 0;border-radius:0}
+.mgest .mg-apri b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mgest .mg-apri small{color:var(--mute);font-size:12px;font-weight:500}
+.mgest li.on .mg-apri b::after{content:" · aperto";font-weight:500;color:var(--mute);font-size:13px}
+.mgest .mg-del{flex:none;min-height:38px;padding:0 12px;border-radius:4px;background:var(--sur);color:#c2401f;font-weight:700;font-size:14px}
+.mgest .mg-del.sure{background:#d2451f;color:#fff}
+.mgest #mdelTutti{margin:0 0 12px}
 .piatti{list-style:none;padding:0;background:var(--card);border-radius:8px;box-shadow:var(--sh);overflow:hidden}
 .piatti>li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px}.piatti>li+li{border-top:1px solid var(--line)}
 .piatti>li::before{content:"";width:14px;height:14px;border-radius:2px;background:var(--c);flex:none}.piatti>li>span{flex:1;font-weight:700}
@@ -223,7 +233,7 @@ pre{background:var(--sur);padding:14px;border-radius:8px;font-size:12.5px}
 <main id="main" aria-live="polite"><p class="lead">Carico le ricette…</p></main>
 
 <!-- cambia ?v= a ogni rilascio, così i browser non usano i file vecchi in cache -->
-<script src="plan.js?v=20261221r"></script>
-<script src="app.js?v=20261221r"></script>
+<script src="plan.js?v=20261221t"></script>
+<script src="app.js?v=20261221t"></script>
 </body>
 </html>
