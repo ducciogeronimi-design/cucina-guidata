@@ -416,7 +416,7 @@ function vRicette() {
   </details>
   ${barraSelezione()}`;
 }
-let creaAperto = false;
+let creaAperto = false, menuDaEliminare = null;
 function barraSelezione() {
   const n = Object.keys(S.sel).length, MA = menuAtt();
   if (!n) return '';
@@ -442,11 +442,11 @@ function servizioHtml(P) {
     const stato = mai ? `<b class="no">Resti in cucina</b>: ${esc(cosa.join(', '))}.`
       : tutto ? `<b class="si">Puoi sederti</b> per ${durata(fin)}.`
       : `<b class="si">Seduto ${durata(u.seduto)}</b>, <b class="no">in cucina ${durata(u.cucina)}</b>: ${esc(cosa.join(', '))}.`;
-    return `${i ? `<li class="pausa"><span>Pausa di ${u.pausa} min</span></li>` : ''}
+    return `${i ? pausaHtml(u, P.uscite[i - 1]) : ''}
     <li class="usc" data-u="${u.u}"><time>${t}</time><span><b>${esc(u.nome)}</b> in tavola<small>${u.ids.map(id => esc(ricetta(id)?.titolo)).join(', ')}</small><span class="sed">${stato}</span></span></li>`;
   };
   return `<h2>Il servizio</h2>
-  <p class="lead">Ogni piatto è pronto quando esce la sua portata. L'ordine delle portate e le pause si cambiano nell'elenco dei piatti in cima alla pagina.</p>
+  <p class="lead">Ogni piatto è pronto quando esce la sua portata. L'ordine delle portate si cambia trascinando ⠿ nell'elenco dei piatti in cima alla pagina; le pause anche qui.</p>
   <ol class="serv">${P.uscite.map(riga).join('')}</ol>`;
 }
 // sposta l'uscita u nella posizione i (tra le uscite presenti) e salva il nuovo ordine
@@ -728,10 +728,13 @@ function menuListaHtml(M, P) {
       <select data-mcorso="${esc(r.id)}" aria-label="Portata di ${esc(r.titolo)}">${CORSI_TUTTI.map(([c, uno]) => `<option value="${c}" ${corsoMenu(x) === c ? 'selected' : ''}>${esc(uno)}</option>`).join('')}</select>
       <div class="por"><button data-mpor="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${x.porzioni}</b><button data-mpor="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div>
       <button class="link" data-mrim="${esc(r.id)}">Togli</button></li>`; };
-  return `<ol class="ml">${usc.map((g, i) => `${i ? `<li class="pausa"><span>Pausa</span><div class="pz" data-pz="${g.u}"><button data-pzd="-5" data-u="${g.u}" aria-label="5 minuti in meno">−</button><output data-pzv="${g.u}" tabindex="0" role="spinbutton" aria-valuemin="0" aria-valuemax="180" aria-valuenow="${g.pausa}" aria-label="Pausa prima di ${esc(g.nome)}, in minuti">${g.pausa} min</output><button data-pzd="5" data-u="${g.u}" aria-label="5 minuti in più">+</button></div><small>prima di ${esc(g.nome.toLowerCase())}</small></li>` : ''}
+  return `<ol class="ml">${usc.map((g, i) => `${i ? pausaHtml(g, usc[i - 1]) : ''}
     <li class="grp" data-u="${g.u}"><div class="gh">${usc.length > 1 ? `<button class="grip" data-grip="${g.u}" aria-label="Sposta ${esc(g.nome)}: trascina, oppure frecce su e giù">⠿</button>` : ''}<b>${esc(g.nome)}</b>${orari[g.u] != null ? `<time>${ora(P.inizio + orari[g.u] * 1000)}</time>` : ''}</div>
-      <ul class="dl">${M.ricette.filter(x => g.ids.includes(x.id)).map(piatto).join('')}</ul></li>`).join('')}</ol>`;
+      <ul class="dl">${M.ricette.filter(x => g.ids.includes(x.id)).map(piatto).join('')}</ul></li>`).join('')}</ol>
+  ${usc.length < 2 ? '<p class="meta">Le pause tra una portata e l\'altra compaiono quando il menu ha almeno due portate: scegli la portata di ogni piatto dal menu a tendina.</p>' : ''}`;
 }
+// controllo della pausa prima dell'uscita g (che segue prec)
+const pausaHtml = (g, prec) => `<li class="pausa"><span class="pl">Pausa, poi ${esc(g.nome.toLowerCase())}</span><div class="pz" data-pz="${g.u}"><button data-pzd="-5" data-u="${g.u}" aria-label="5 minuti in meno">−</button><output data-pzv="${g.u}" tabindex="0" role="spinbutton" aria-valuemin="0" aria-valuemax="180" aria-valuenow="${g.pausa}" aria-label="Pausa prima di ${esc(g.nome)}, in minuti">${g.pausa} min</output><button data-pzd="5" data-u="${g.u}" aria-label="5 minuti in più">+</button></div></li>`;
 // portata da dare a un piatto che entra nell'uscita u
 const CORSO_USCITA = { 0: 'antipasto', 1: 'primo', 2: 'secondo', 3: 'dolce' };
 function spostaPiatto(M, rid, u, primaDi) {
@@ -754,10 +757,9 @@ function vMenu() {
   const sotto = S.sottoMenu === 'spesa' ? 'spesa' : 'piano';
   const P = calcolaPiano(M);
   $('#main').innerHTML = `
-  <details id="mgest" class="mgest" ${aperti.mgest ? 'open' : ''}><summary>I tuoi menu (${S.menu.length}): apri o elimina</summary>
-    <ul>${S.menu.map(m => `<li class="${m.id === M.id ? 'on' : ''}"><button class="mg-apri" data-mapri="${esc(m.id)}"><b>${esc(m.nome)}</b><small>${esc(descMenu(m))}${S.sessione?.menu === m.id ? ' · cottura in corso' : ''}</small></button><button class="mg-del" data-mdel="${esc(m.id)}">Elimina</button></li>`).join('')}</ul>
-    ${S.menu.length > 1 ? '<button class="link danger" id="mdelTutti">Elimina tutti i menu</button>' : ''}
-  </details>
+  <nav class="menus" aria-label="I tuoi menu">${S.menu.map(m => `<div class="mchip ${m.id === M.id ? 'on' : ''}">${menuDaEliminare === m.id
+    ? `<span class="mq">Eliminare «${esc(m.nome)}»?${S.sessione?.menu === m.id ? ' Chiude anche la cottura.' : ''}</span><div class="mqb"><button class="mg-si" data-mdel="${esc(m.id)}">Elimina</button><button data-mno="1">No</button></div>`
+    : `<button class="mg-apri" data-mapri="${esc(m.id)}"><b>${esc(m.nome)}</b><small>${esc(descMenu(m))}</small></button><button class="mg-x" data-mchiedi="${esc(m.id)}" aria-label="Elimina ${esc(m.nome)}">×</button>`}</div>`).join('')}</nav>
   <h1>${esc(M.nome)}</h1>
   <p class="meta">${esc(descMenu(M))}${sesQui ? ' · <b>cottura in corso</b>' : ''}</p>
   ${menuListaHtml(M, P)}
@@ -998,25 +1000,20 @@ document.addEventListener('click', e => {
     S.sel = {}; salva(); location.hash = 'menu'; mostra(); scrollTo(0, 0);
   }
   else if (d.loc && M) { b.disabled = true; (d.loc === 'invitati' ? locandinaInvitati(M) : locandinaProgramma(M)).then(c => mostraLocandina(c, d.loc === 'invitati' ? `Menu · ${M.nome}` : `Programma · ${M.nome}`)).finally(() => { b.disabled = false; }); }
-  else if (d.mapri) { S.menuAttivo = d.mapri; salva(); vMenu(); scrollTo(0, 0); }
+  else if (d.mapri) { S.menuAttivo = d.mapri; menuDaEliminare = null; salva(); vMenu(); scrollTo(0, 0); }
   else if (d.mpor && M) { const x = M.ricette.find(y => y.id === d.mpor); if (x) x.porzioni = Math.max(1, x.porzioni + +d.d); salva(); vMenu(); }
   else if (d.mrim && M) { M.ricette = M.ricette.filter(y => y.id !== d.mrim); salva(); vMenu(); }
   else if (d.sotto) { S.sottoMenu = d.sotto; salva(); vMenu(); }
   else if (b.id === 'avvia' && M) avviaSessione(calcolaPiano(M), M);
   else if (b.id === 'vaiCucina') { location.hash = 'cucina'; }
   else if (b.id === 'copia' && M) { const txt = Object.values(vociSpesa(M)).filter(v => !M.spesaOk[v.k]).map(v => `- ${v.nome}: ${qta(v.q, v.u)}`).join('\n') || 'Hai già tutto.'; copia(txt, '#copMsg', '#copTxt'); }
+  else if (d.mchiedi) { menuDaEliminare = d.mchiedi; vMenu(); }
+  else if (d.mno) { menuDaEliminare = null; vMenu(); }
   else if (d.mdel) {
     const m = S.menu.find(x => x.id === d.mdel); if (!m) return;
-    // conferma con un secondo tocco, senza finestre di dialogo
-    if (!b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('sure'); b.textContent = S.sessione?.menu === m.id ? 'Elimina e chiudi la cottura' : 'Conferma'; return; }
     if (S.sessione?.menu === m.id) S.sessione = null;
     S.menu = S.menu.filter(x => x !== m); if (S.menuAttivo === m.id) S.menuAttivo = S.menu[0]?.id || null;
-    aperti.mgest = S.menu.length > 0; salva(); nav(); vMenu();
-  }
-  else if (b.id === 'mdelTutti') {
-    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = `Tocca di nuovo per eliminare tutti i ${S.menu.length} menu`; return; }
-    if (S.sessione) S.sessione = null;
-    S.menu = []; S.menuAttivo = null; aperti.mgest = false; salva(); nav(); vMenu();
+    menuDaEliminare = null; salva(); nav(); vMenu();
   }
   else if (b.id === 'eliminaMenu' && M) {
     if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tocca di nuovo per eliminare «' + M.nome + '»'; return; }
