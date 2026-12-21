@@ -1415,7 +1415,7 @@ function leggiIngrediente(s, k) {
     if (un) { q *= un[1]; u = un[2]; }
   } else if ((m = t.match(new RegExp('^(.+?)\\s+' + N + '\\s*(kg|g|gr|ml|l|cl|dl)\\b', 'i')))) {
     const un = UNITA.find(([re]) => re.test(m[3])); nome = m[1]; q = leggiNumero(m[2]) * un[1]; u = un[2];
-  }
+  } else if ((m = t.match(new RegExp('^(.+?)\\s+' + N + '$')))) { nome = m[1]; q = leggiNumero(m[2]); }
   if (/q\.?\s?b\.?|quanto basta/i.test(t)) { q = 0; nome = nome.replace(/,?\s*q\.?\s?b\.?|quanto basta/ig, '').trim(); }
   return { id: 'i' + (k + 1), nome: nome.replace(/^[,\s]+/, '').slice(0, 80) || t, q: Number.isFinite(q) ? Math.round(q * 10) / 10 : 0, u, reparto: 'Altro' };
 }
