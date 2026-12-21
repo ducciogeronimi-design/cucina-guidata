@@ -62,6 +62,7 @@ function valida(r) {
     if (typeof p.durata !== 'number' || !(p.durata > 0)) err.push(`${n}: "durata" in secondi è obbligatoria.`);
     for (const d of p.dopo || []) if (!ids.has(d)) err.push(`${n}: dipende da "${d}", che non esiste.`);
     for (const i of p.ingredienti || []) if (!ingIds.has(i)) err.push(`${n}: usa l'ingrediente "${i}", che non è nell'elenco.`);
+    if (p.tecnica != null && !(typeof p.tecnica === 'string' || (Array.isArray(p.tecnica) && p.tecnica.every(t => typeof t === 'string')))) err.push(`${n}: "tecnica" deve essere un id o un elenco di id.`);
     if (p.risorsa && !NOME_ATT[p.risorsa]) err.push(`${n}: la risorsa "${p.risorsa}" non è tra gli attrezzi previsti (${Object.keys(NOME_ATT).join(', ')}).`);
     if (p.attrezzi && !Array.isArray(p.attrezzi)) err.push(`${n}: "attrezzi" deve essere un elenco.`);
     for (const a of Array.isArray(p.attrezzi) ? p.attrezzi : []) if (!NOME_ATT[a]) err.push(`${n}: l'attrezzo "${a}" non è tra quelli previsti.`);
@@ -261,12 +262,12 @@ function vRicette() {
       <p class="meta">${durata(tot(r))} · ${r.passaggi.length} passaggi${(r.tag || []).map(t => ' · ' + esc(t)).join('')}</p>
       ${serveA(r).length ? `<p class="meta">Usa: ${serveA(r).map(a => S.attrezzi[a] ? esc(NOME_ATT[a]) : `<span class="miss">${esc(NOME_ATT[a])} (non ce l'hai)</span>`).join(', ')}</p>` : ''}
       <div class="por"><span>Porzioni</span><button data-por="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${S.sel[r.id] || r.porzioni}</b><button data-por="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div>
-      <details><summary>Passaggi</summary><ol>${r.passaggi.map(p => `<li>${esc(p.titolo)} · ${durata(p.durata)} ${badge(p)}${p.anticipabile ? ' <span class="b ant">anticipabile</span>' : ''}</li>`).join('')}</ol></details>
+      <details><summary>Passaggi</summary><ol>${r.passaggi.map(p => `<li>${esc(p.titolo)} · ${durata(p.durata)} ${badge(p)}${p.anticipabile ? ' <span class="b ant">anticipabile</span>' : ''}${tecnicheDi(p, r).map(t => tecnicaHtml(t, false, true)).join('')}</li>`).join('')}</ol></details>
       ${S.importate.some(x => x.id === r.id) ? `<button class="link" data-rim="${esc(r.id)}">Rimuovi questa ricetta</button>` : ''}
     </article>`).join('')}
   </div>
   <details class="imp"><summary>Importa una ricetta nel formato standard</summary>
-    <p>Incolla il JSON di una ricetta (o un elenco di ricette) scritto nel formato <a href="#standard">ricetta-guidata/0.1</a>. Resta salvata solo su questo dispositivo.</p>
+    <p>Incolla il JSON di una ricetta, di un elenco di ricette, oppure un oggetto <code>{"ricette": [...], "tecniche": [...]}</code> scritto nel formato <a href="#standard">ricetta-guidata/0.1</a>. Resta salvata solo su questo dispositivo.</p>
     <textarea id="impTxt" rows="8" spellcheck="false" placeholder='{"standard": "ricetta-guidata/0.1", "id": "...", ...}'></textarea>
     <button class="pri" id="impBtn">Importa</button><div id="impMsg" role="status"></div>
   </details>`;
@@ -345,7 +346,8 @@ function vPiano() {
   <ul class="quando">${Object.entries(I.C).flatMap(([a, ls]) => ls.flatMap((l, i) => l.blocchi.map(b => ({ a, i, n: ls.length, b })))).sort((x, y) => x.b.s - y.b.s).map(({ a, i, n, b }) => `<li style="--c:${colore(b.rid)}"><time>${ora(P.inizio + b.s * 1000)}–${ora(P.inizio + b.e * 1000)}</time><span><b>${esc(nomeCorsia(a, i, n))}</b> · ${durata(b.e - b.s)}${b.temp ? ' · ' + esc(b.temp) + ' °C' : ''}<small>${esc(ricetta(b.rid)?.titolo)}: ${esc(b.passi.join(', '))}</small></span></li>`).join('')}</ul>
   ${ant.length ? `<h2>Si può fare prima</h2><ul class="ant">${ant.map(({ r, p, k }) => `<li><label class="tog"><input type="checkbox" data-ant="${esc(k)}" ${S.anticipo[k] ? 'checked' : ''}> <span><b>${esc(p.titolo)}</b> (${esc(r.titolo)}) · fino a ${esc(p.anticipabile.ore)} h prima, cioè da ${quando(P.inizio - (+p.anticipabile.ore || 0) * 3600000)}. ${esc(p.anticipabile.come || '')}</span></label></li>`).join('')}</ul>` : ''}
   <h2>Cosa fai e quando${giorno(P.inizio) ? ' (' + giorno(P.inizio) + ')' : ''}</h2>
-  <ol class="seq">${righe.map(({ x, o }) => `<li style="--c:${colore(x.r.id)}"><time>${ora(P.inizio + o.s * 1000)}</time><span><b>${esc(x.p.titolo)}</b> · ${esc(x.r.titolo)} · ${durata(x.dur)} ${badge(x.p)}</span></li>`).join('')}</ol>
+  <ol class="seq">${righe.map(({ x, o }) => `<li style="--c:${colore(x.r.id)}"><time>${ora(P.inizio + o.s * 1000)}</time><span><b>${esc(x.p.titolo)}</b> · ${esc(x.r.titolo)} · ${durata(x.dur)} ${badge(x.p)}${tecnicheDi(x.p, x.r).map(t => tecnicaHtml(t, false, true)).join('')}</span></li>`).join('')}</ol>
+  ${(() => { const usate = [...new Map(P.lista.flatMap(x => tecnicheDi(x.p, x.r).map(tecnica)).filter(Boolean).map(t => [t.id, t])).values()]; return usate.length ? `<h2>Tecniche di questo menu</h2><p class="lead">Da ripassare prima di iniziare: tocca il link per la fonte.</p><ul class="tecl">${usate.map(t => `<li><b>${esc(t.nome)}</b>${t.stato === 'bozza' ? ' <span class="b ant">da verificare</span>' : ''}<small>${esc(t.attrezzo || '')}</small>${fonteHtml(t) || '<p class="src">Fonte non ancora indicata.</p>'}</li>`).join('')}</ul>` : ''; })()}
   <div class="cta">${S.sessione ? '<p class="warn">C\'è già una cottura in corso: se ne avvii una nuova, quella attuale si chiude.</p>' : ''}
   <button class="pri big" id="avvia">${P.inizio > Date.now() + 60000 ? `Prepara la sessione: si parte ${quando(P.inizio)}` : 'Inizia a cucinare'}</button></div>`;
   $('#avvia').onclick = () => avviaSessione(calcolaPiano());
@@ -387,7 +389,7 @@ function vStandard() {
     ['dopo', 'Passaggi che devono essere finiti prima. Da qui nasce il parallelo.'],
     ['risorsa, temperatura', `L'attrezzo che il passaggio tiene occupato: ${ATTREZZI.map(([id]) => '"' + id + '"').join(', ')}. Il piano non lo usa per più cose di quanti ne hai.`],
     ['attrezzi', 'Elenco di attrezzi che servono ma non restano occupati (es. ["minipimer"]): l\'app avvisa se non li hai.'],
-    ['tecnica', 'Rimando alla libreria delle tecniche: coltello, come si fa, perché, errori comuni.'],
+    ['tecnica', 'Id della tecnica in libreria, con punti per le famiglie (es. "pulizia.crostacei.mazzancolla"), oppure un elenco se il passaggio ne usa più di una (es. ["pulizia.molluschi.seppia", "taglio.molluschi.seppia"]). Una tecnica ha: nome, attrezzo, come (passaggi), perche, errori, sicurezza, fonte {titolo, sito, url}.'],
     ['controlli', 'Promemoria durante un passivo: "ogni" N secondi o "a" un certo secondo.'],
     ['anticipabile', 'Quante ore prima si può fare e come conservarlo.'],
     ['ingredienti', 'Gli id degli ingredienti usati: la guida mostra le quantità per le porzioni scelte.']
@@ -399,15 +401,58 @@ function vStandard() {
   <h2>Le ricette in formato standard</h2>
   ${ricette().map((r, i) => `<details><summary>${esc(r.titolo)}</summary><button class="pri sm" data-cop="${i}">Copia</button> <span id="cm${i}" role="status"></span><textarea id="ct${i}" class="hid" readonly></textarea><pre>${esc(JSON.stringify(r, null, 2))}</pre></details>`).join('')}
   <h2>Tecniche nella libreria</h2>
-  <ul>${Object.values(LIB.tecniche).map(t => `<li><b>${esc(t.nome)}</b> · ${esc(t.attrezzo)}</li>`).join('')}</ul>`;
+  <p class="lead">Ogni tecnica ha un riassunto e il link a una fonte da cui approfondire. Le voci «da verificare» non sono ancora state riviste. Se una ricetta usa una tecnica che manca, l'app mostra quella della famiglia: per «pulizia.molluschi.polpo» cerca «pulizia.molluschi».</p>
+  <ul class="tecl">${Object.values(LIB.tecniche).map(t => `<li><b>${esc(t.nome)}</b>${t.stato === 'bozza' ? ' <span class="b ant">da verificare</span>' : ''}<small><code>${esc(t.id)}</code> · ${esc(t.attrezzo || '')}</small>${fonteHtml(t)}</li>`).join('')}</ul>`;
 }
 
-function tecnicaHtml(id, aperta) {
-  const t = LIB.tecniche[id]; if (!t) return '';
-  return `<details class="tec" ${aperta ? 'open' : ''}><summary>Tecnica: ${esc(t.nome)}</summary>
-    <p><b>Attrezzo:</b> ${esc(t.attrezzo)}</p><ol>${t.come.map(c => `<li>${esc(c)}</li>`).join('')}</ol>
-    <p><b>Perché:</b> ${esc(t.perche)}</p>${t.errori?.length ? `<p><b>Da evitare:</b> ${t.errori.map(esc).join('; ')}.</p>` : ''}</details>`;
+// Un passaggio può avere una tecnica ("tecnica": "id") o più ("tecnica": ["id1", "id2"]).
+// Se il passaggio non indica tecniche, le cerca da solo: parole dell'azione (es. "pulisci")
+// e dell'ingrediente (es. "seppie") nel titolo, nel testo e negli ingredienti del passaggio.
+const tecAuto = new WeakMap();
+function tecnicheAuto(p, r) {
+  if (tecAuto.has(p)) return tecAuto.get(p);
+  const nomi = (p.ingredienti || []).map(id => r?.ingredienti?.find(i => i.id === id)?.nome || '').join(' ');
+  const testo = [p.titolo, p.testo, p.avvio_testo, nomi].join(' ').toLowerCase();
+  const trovate = Object.values(LIB.tecniche).filter(t => t.riconosci && (t.riconosci.azioni || []).some(a => testo.includes(a)) && (!(t.riconosci.ingredienti || []).length || t.riconosci.ingredienti.some(i => testo.includes(i)))).map(t => t.id);
+  tecAuto.set(p, trovate);
+  return trovate;
 }
+const tecnicheDi = (p, r) => {
+  const scritte = (Array.isArray(p.tecnica) ? p.tecnica : [p.tecnica]).filter(t => typeof t === 'string' && t);
+  return scritte.length ? scritte : tecnicheAuto(p, r);
+};
+// Cerca la tecnica; se manca quella specifica (es. pulizia.molluschi.seppia) prova la famiglia (pulizia.molluschi).
+function tecnica(id) {
+  if (!id) return null;
+  const parti = String(id).split('.');
+  while (parti.length) { const t = LIB.tecniche[parti.join('.')]; if (t) return t; parti.pop(); }
+  return null;
+}
+const urlSicuro = u => typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u);
+function fonteHtml(t) {
+  const f = t.fonte;
+  return f && urlSicuro(f.url) ? `<p class="src">Fonte: <a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.titolo || f.url)}</a>${f.sito ? ' · ' + esc(f.sito) : ''}</p>` : '';
+}
+// compatta: versione per il Piano, con il link alla fonte già visibile nella riga chiusa
+function tecnicaHtml(id, aperta, compatta) {
+  const t = tecnica(id);
+  if (!t) return id ? `<p class="meta">Tecnica «${esc(id)}» non ancora in libreria.</p>` : '';
+  const link = compatta && t.fonte && urlSicuro(t.fonte.url) ? ` · <a href="${esc(t.fonte.url)}" target="_blank" rel="noopener noreferrer">fonte</a>` : '';
+  return `<details class="tec${compatta ? ' mini' : ''}" ${aperta ? 'open' : ''}><summary>Tecnica: ${esc(t.nome)}${link}${t.stato === 'bozza' && !compatta ? ' <span class="b ant">da verificare</span>' : ''}</summary>
+    <p><b>Attrezzo:</b> ${esc(t.attrezzo)}</p><ol>${(t.come || []).map(c => `<li>${esc(c)}</li>`).join('')}</ol>
+    ${t.perche ? `<p><b>Perché:</b> ${esc(t.perche)}</p>` : ''}${t.errori?.length ? `<p><b>Da evitare:</b> ${t.errori.map(esc).join('; ')}.</p>` : ''}
+    ${t.sicurezza ? `<p class="safe"><b>Sicurezza:</b> ${esc(t.sicurezza)}</p>` : ''}${fonteHtml(t)}</details>`;
+}
+function validaTecnica(t) {
+  const err = [], n = `Tecnica "${t?.id || '?'}"`;
+  if (!t || typeof t !== 'object') return ['Tecnica non valida.'];
+  if (typeof t.id !== 'string' || !/^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(t.id)) err.push(`${n}: "id" in minuscolo, con punti per le famiglie (es. "pulizia.molluschi.seppia").`);
+  if (!t.nome) err.push(`${n}: manca "nome".`);
+  if (!Array.isArray(t.come) || !t.come.length) err.push(`${n}: "come" deve essere un elenco di passaggi.`);
+  if (t.fonte && !urlSicuro(t.fonte.url)) err.push(`${n}: la fonte deve avere un indirizzo che inizia con https://.`);
+  return err;
+}
+function caricaTecnicheImportate() { for (const t of S.tecnicheImportate || []) if (!LIB.baseTec.has(t.id)) LIB.tecniche[t.id] = { ...t, stato: 'bozza' }; }
 function ingHtml(x) {
   const ses = S.sessione, por = ses.ricette.find(y => y.id === x.r.id)?.porzioni || x.r.porzioni;
   const l = (x.p.ingredienti || []).map(id => ing(x.r, id)).filter(Boolean);
@@ -444,8 +489,8 @@ function vCucina() {
     <div class="tb"><button data-piu="${esc(t.k)}">+5 min</button><button data-fine="${esc(t.k)}">Finito</button></div></div>`; }).join('');
   let corpo;
   if (C.finito) corpo = `<section class="now done"><h2>Tutto pronto</h2><p>Buon appetito.</p><button class="pri big" id="chiudi">Chiudi la sessione</button></section>`;
-  else if (x && C.modo === 'attivo') corpo = `<section class="now" style="--c:${colore(x.r.id)}"><p class="who">Adesso · ${esc(x.r.titolo)}</p><h2>${esc(x.p.titolo)}</h2><p class="txt">${esc(x.p.testo)}</p>${ingHtml(x)}${tecnicaHtml(x.p.tecnica, true)}<p class="meta">Circa ${durata(x.dur)}</p><button class="pri big" data-fatto="${esc(x.k)}">Fatto</button></section>`;
-  else if (x && C.modo === 'avvia') corpo = `<section class="now" style="--c:${colore(x.r.id)}"><p class="who">Adesso · ${esc(x.r.titolo)}</p><h2>${esc(x.p.titolo)}</h2><p class="txt">${esc(x.p.avvio_testo || '')}</p>${ingHtml(x)}${tecnicaHtml(x.p.tecnica, false)}<p class="meta">${esc(x.p.testo || '')}</p><button class="pri big" data-avvia="${esc(x.k)}">Avvia il timer · ${durata(x.dur)}</button></section>`;
+  else if (x && C.modo === 'attivo') corpo = `<section class="now" style="--c:${colore(x.r.id)}"><p class="who">Adesso · ${esc(x.r.titolo)}</p><h2>${esc(x.p.titolo)}</h2><p class="txt">${esc(x.p.testo)}</p>${ingHtml(x)}${tecnicheDi(x.p, x.r).map((t, i) => tecnicaHtml(t, i === 0)).join('')}<p class="meta">Circa ${durata(x.dur)}</p><button class="pri big" data-fatto="${esc(x.k)}">Fatto</button></section>`;
+  else if (x && C.modo === 'avvia') corpo = `<section class="now" style="--c:${colore(x.r.id)}"><p class="who">Adesso · ${esc(x.r.titolo)}</p><h2>${esc(x.p.titolo)}</h2><p class="txt">${esc(x.p.avvio_testo || '')}</p>${ingHtml(x)}${tecnicheDi(x.p, x.r).map(t => tecnicaHtml(t, false)).join('')}<p class="meta">${esc(x.p.testo || '')}</p><button class="pri big" data-avvia="${esc(x.k)}">Avvia il timer · ${durata(x.dur)}</button></section>`;
   else { const n = C.prossimi[0]; corpo = `<section class="now wait"><p class="who">In attesa</p>${n ? `<h2>Prossimo: ${esc(n.x.p.titolo)}</h2><p class="txt">${esc(n.x.r.titolo)} · tra <b data-next="${n.s}">${conta((n.s - Date.now()) / 1000)}</b></p>` : '<h2>Aspetta che finiscano i timer</h2>'}<p class="meta">Puoi appoggiare il telefono. In questa versione web gli avvisi suonano solo se l'app è aperta e lo schermo è acceso: nell'APK suoneranno anche a telefono bloccato.</p></section>`; }
   const lista = C.prossimi.filter(p => p.x !== x).slice(0, 6);
   $('#main').innerHTML = `
@@ -527,8 +572,16 @@ function importa() {
   const msg = $('#impMsg');
   let dati;
   try { dati = JSON.parse($('#impTxt').value); } catch (e) { msg.innerHTML = '<p class="warn">Il testo non è JSON valido.</p>'; return; }
-  const elenco = Array.isArray(dati) ? dati : [dati];
-  const errori = [], ok = [];
+  const elenco = Array.isArray(dati) ? dati : dati && Array.isArray(dati.ricette) ? dati.ricette : dati && dati.tecniche ? [] : [dati];
+  const errori = [], ok = [], okTec = [];
+  for (const t of (dati && !Array.isArray(dati) && Array.isArray(dati.tecniche)) ? dati.tecniche : []) {
+    const err = validaTecnica(t);
+    if (LIB.baseTec.has(t?.id)) err.push(`La tecnica "${t.id}" è già nella libreria di base.`);
+    if (err.length) errori.push(err.map(esc).join(' ')); else okTec.push(t);
+  }
+  S.tecnicheImportate ||= [];
+  for (const t of okTec) { S.tecnicheImportate = S.tecnicheImportate.filter(x => x.id !== t.id); S.tecnicheImportate.push(t); }
+  caricaTecnicheImportate();
   for (const r of elenco) {
     const err = valida(r);
     if (LIB.base.some(b => b.id === r?.id)) err.push(`L'id "${r.id}" è già usato da una ricetta di base.`);
@@ -536,7 +589,7 @@ function importa() {
   }
   for (const r of ok) { S.importate = S.importate.filter(x => x.id !== r.id); S.importate.push(r); }
   salva();
-  if (ok.length) { vRicette(); $('#impMsg').innerHTML = `<p class="okm">Importate: ${ok.map(r => esc(r.titolo)).join(', ')}.</p>${errori.length ? `<p class="warn">${errori.join('<br>')}</p>` : ''}`; }
+  if (ok.length || okTec.length) { vRicette(); $('#impMsg').innerHTML = `<p class="okm">Importate: ${[...ok.map(r => esc(r.titolo)), ...okTec.map(t => 'tecnica «' + esc(t.nome) + '»')].join(', ')}.</p>${errori.length ? `<p class="warn">${errori.join('<br>')}</p>` : ''}`; }
   else msg.innerHTML = `<p class="warn">${errori.join('<br>')}</p>`;
 }
 addEventListener('hashchange', mostra);
@@ -549,10 +602,11 @@ async function start(d) {
   try {
     const [tec, ...rs] = await Promise.all(['tecniche.json', ...FILE].map(f => fetch(f).then(r => { if (!r.ok) throw new Error(f); return r.json(); })));
     LIB.tecniche = Object.fromEntries(tec.tecniche.map(t => [t.id, t]));
+    LIB.baseTec = new Set(Object.keys(LIB.tecniche));
     LIB.base = rs;
   } catch (e) { $('#main').innerHTML = `<p class="warn">Non riesco a caricare le ricette (${esc(e.message)}).</p>`; return; }
   if (!S.init) { for (const r of LIB.base) S.sel[r.id] = r.porzioni; S.init = true; }
-  applicaAttrezzi(); salva();
+  applicaAttrezzi(); caricaTecnicheImportate(); salva();
   H?.snapshot(() => S);
   mostra();
   setInterval(tick, 1000);

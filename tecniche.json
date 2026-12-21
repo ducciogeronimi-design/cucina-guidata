@@ -12,7 +12,25 @@
         "Affetta dalla radice alla punta, 3-4 mm, con un movimento in avanti e verso il basso."
       ],
       "perche": "Nel verso delle fibre le fette tengono la forma nelle cotture lunghe. Una lama affilata schiaccia meno le cellule, quindi lacrimi meno.",
-      "errori": ["Lama seghettata o poco affilata", "Fette di spessore diverso, che cuociono in modo non uniforme"]
+      "errori": [
+        "Lama seghettata o poco affilata",
+        "Fette di spessore diverso, che cuociono in modo non uniforme"
+      ],
+      "stato": "bozza",
+      "fonte": {
+        "titolo": "Tecniche di taglio",
+        "sito": "Zwilling (guida ai coltelli)",
+        "url": "https://www.zwilling.com/it/magazine/guida-ai-coltelli/cutting-techniques.html"
+      },
+      "riconosci": {
+        "azioni": [
+          "affett",
+          "mezzelun"
+        ],
+        "ingredienti": [
+          "cipoll"
+        ]
+      }
     },
     {
       "id": "caramellizzazione",
@@ -24,7 +42,22 @@
         "Se attacca, aggiungi un goccio d'acqua invece di alzare il fuoco."
       ],
       "perche": "Gli zuccheri della cipolla si trasformano solo con il tempo: a fuoco alto bruciano prima di caramellizzare.",
-      "errori": ["Alzare la fiamma per fare prima", "Padella troppo piccola: le cipolle cuociono a vapore"]
+      "errori": [
+        "Alzare la fiamma per fare prima",
+        "Padella troppo piccola: le cipolle cuociono a vapore"
+      ],
+      "stato": "bozza",
+      "fonte": {
+        "titolo": "Cipolle caramellate, passo dopo passo",
+        "sito": "Food & Wine Italia",
+        "url": "https://www.foodandwineitalia.com/?p=15672"
+      },
+      "riconosci": {
+        "azioni": [
+          "caramell"
+        ],
+        "ingredienti": []
+      }
     },
     {
       "id": "deglassare",
@@ -36,7 +69,22 @@
         "Lascia evaporare finché non resta più liquido sul fondo."
       ],
       "perche": "Il fondo scuro si scioglie nel liquido e torna sulle cipolle; l'acidità bilancia il dolce.",
-      "errori": ["Versare il liquido a padella fredda"]
+      "errori": [
+        "Versare il liquido a padella fredda"
+      ],
+      "stato": "bozza",
+      "fonte": {
+        "titolo": "What is Deglazing?",
+        "sito": "Rouxbe, scuola di cucina online (in inglese)",
+        "url": "https://rouxbe.com/tips-techniques/337.html"
+      },
+      "riconosci": {
+        "azioni": [
+          "sfum",
+          "deglass"
+        ],
+        "ingredienti": []
+      }
     },
     {
       "id": "arrosto-alto",
@@ -48,7 +96,21 @@
         "Inforna solo a forno ben caldo."
       ],
       "perche": "Il calore forte spacca le bucce e concentra i succhi, che si caramellano sul fondo.",
-      "errori": ["Teglia troppo piena: i pomodorini lessano invece di arrostire"]
+      "errori": [
+        "Teglia troppo piena: i pomodorini lessano invece di arrostire"
+      ],
+      "stato": "bozza",
+      "fonte": {
+        "titolo": "Terminologia di cucina (voce «Arrostire»)",
+        "sito": "Zanichelli, manuale per gli istituti alberghieri",
+        "url": "https://online.scuola.zanichelli.it/enogastronomiasala/wp-content/uploads/Terminologia%20di%20cucina.pdf"
+      },
+      "riconosci": {
+        "azioni": [
+          "arrost"
+        ],
+        "ingredienti": []
+      }
     },
     {
       "id": "preriscaldare",
@@ -59,7 +121,183 @@
         "Inforna quando la spia si spegne o il forno segnala che è a temperatura."
       ],
       "perche": "Infornando a forno freddo i tempi della ricetta non valgono più.",
-      "errori": ["Aprire lo sportello per controllare durante il riscaldamento"]
+      "errori": [
+        "Aprire lo sportello per controllare durante il riscaldamento"
+      ],
+      "stato": "bozza",
+      "riconosci": {
+        "azioni": [
+          "preriscald",
+          "accendi il forno"
+        ],
+        "ingredienti": []
+      }
+    },
+    {
+      "id": "pulizia.molluschi.seppia",
+      "nome": "Pulire le seppie",
+      "attrezzo": "Forbici o coltellino, guanti se vuoi, lavello",
+      "come": [
+        "Lavora nel lavello sotto acqua fredda.",
+        "Sfila l'osso dal dorso.",
+        "Separa la testa dal corpo: le interiora vengono via con la testa.",
+        "Se ti serve il nero, stacca la sacca argentata senza romperla.",
+        "Togli occhi e becco al centro dei tentacoli, poi spella il corpo e sciacqua."
+      ],
+      "perche": "Pulite in casa sono più fresche e conservi il nero per sughi e risotti.",
+      "errori": [
+        "Rompere la sacca del nero",
+        "Lasciare il becco duro al centro dei tentacoli"
+      ],
+      "sicurezza": "Tienile in frigo fino al momento di pulirle e cucinale in giornata.",
+      "stato": "bozza",
+      "fonte": {
+        "titolo": "Seppie: 5 errori che facciamo spesso",
+        "sito": "Dissapore",
+        "url": "https://www.dissapore.com/cucina/seppie-5-errori-che-facciamo-spesso/"
+      },
+      "riconosci": {
+        "azioni": [
+          "pulisc",
+          "pulir",
+          "pulit",
+          "pulizia"
+        ],
+        "ingredienti": [
+          "seppi"
+        ]
+      }
+    },
+    {
+      "id": "taglio.molluschi.seppia",
+      "nome": "Tagliare le seppie",
+      "attrezzo": "Coltello da cuoco ben affilato, tagliere",
+      "come": [
+        "Apri la sacca a libro lungo il punto dove c'era l'osso e stendila sul tagliere, lato interno in alto.",
+        "Listarelle (umidi, sughi, piselli): strisce larghe circa 1 cm, tagliate nel senso della lunghezza.",
+        "Quadrotti (insalate, guazzetti): prima strisce di 2-3 cm, poi a pezzi.",
+        "Incisione a rombi (griglia o piastra): incidi l'interno con tagli diagonali incrociati, senza passare da parte a parte.",
+        "Tentacoli: dividili a ciuffi di due o tre."
+      ],
+      "perche": "Pezzi uguali cuociono nello stesso tempo; l'incisione a rombi evita che la seppia si arricci e la fa cuocere in modo uniforme.",
+      "errori": [
+        "Pezzi di misure diverse: alcuni restano gommosi",
+        "Incidere fino a bucare la sacca"
+      ],
+      "sicurezza": "Per mangiarle crude (tartare, carpaccio) usa solo seppie già abbattute o congelate, come per tutto il pesce crudo.",
+      "stato": "bozza",
+      "fonte": {
+        "titolo": "Seppie: 5 errori da non fare",
+        "sito": "Dissapore",
+        "url": "https://www.dissapore.com/ricette/seppie-5-errori-da-non-fare/"
+      },
+      "riconosci": {
+        "azioni": [
+          "tagli",
+          "listarell",
+          "rombi",
+          "quadrott"
+        ],
+        "ingredienti": [
+          "seppi"
+        ]
+      }
+    },
+    {
+      "id": "pulizia.crostacei.mazzancolla",
+      "nome": "Sgusciare le mazzancolle e togliere il filo",
+      "attrezzo": "Coltellino affilato o stuzzicadenti, forbicine",
+      "come": [
+        "Stacca la testa piegandola e tirando (tienila per il fumetto).",
+        "Togli zampe e carapace partendo dalla pancia; lascia la coda se serve per la presentazione.",
+        "Incidi leggermente il dorso.",
+        "Solleva il filo nero con uno stuzzicadenti e sfilalo.",
+        "Sciacqua sotto acqua fredda e asciuga."
+      ],
+      "perche": "Il filo nero è l'intestino: non è pericoloso ma può contenere sabbia e dà un gusto sgradevole.",
+      "errori": [
+        "Incidere troppo a fondo",
+        "Cuocerle ancora semicongelate"
+      ],
+      "sicurezza": "Se sono surgelate, scongelale in frigo, non a temperatura ambiente.",
+      "stato": "bozza",
+      "fonte": {
+        "titolo": "Come pulire i gamberoni",
+        "sito": "My Personal Trainer",
+        "url": "https://www.my-personaltrainer.it/Tv/Ricette/Preparazioni_di_Base/come-pulire-gamberoni.html"
+      },
+      "riconosci": {
+        "azioni": [
+          "sgusci",
+          "pulisc",
+          "pulir",
+          "filo",
+          "carapace"
+        ],
+        "ingredienti": [
+          "mazzancoll",
+          "gamber",
+          "scamp"
+        ]
+      }
+    },
+    {
+      "id": "pesce.baccala.dissalare",
+      "nome": "Dissalare il baccalà",
+      "attrezzo": "Contenitore capiente con coperchio, frigorifero",
+      "come": [
+        "Sciacqua il baccalà sotto acqua corrente per togliere il sale in superficie.",
+        "Taglialo in tranci e immergilo in abbondante acqua fredda.",
+        "Copri e metti in frigo.",
+        "Cambia l'acqua più volte al giorno per 2-3 giorni, finché un pezzetto assaggiato non risulta più salato."
+      ],
+      "perche": "Il sale esce lentamente: i tempi dipendono dallo spessore dei tranci.",
+      "errori": [
+        "Lasciarlo a temperatura ambiente",
+        "Cambiare l'acqua troppo di rado"
+      ],
+      "sicurezza": "Sempre in frigorifero durante l'ammollo.",
+      "stato": "bozza",
+      "fonte": {
+        "titolo": "Come dissalare il baccalà",
+        "sito": "GialloZafferano Blog",
+        "url": "https://blog.giallozafferano.it/valeriaciccotti/come-dissalare-il-baccala/"
+      },
+      "riconosci": {
+        "azioni": [
+          "dissal",
+          "ammoll"
+        ],
+        "ingredienti": [
+          "baccal"
+        ]
+      }
+    },
+    {
+      "id": "pesce.baccala.spinare",
+      "nome": "Spinare il baccalà",
+      "attrezzo": "Pinzetta per lische, coltello da filetto",
+      "come": [
+        "Lavora sul baccalà già dissalato e ben asciugato.",
+        "Passa il dito sulla polpa per sentire le lische.",
+        "Sfilale una a una con la pinzetta, tirando nel verso in cui sono inclinate.",
+        "Se serve, togli la pelle facendo scorrere il coltello tra pelle e polpa."
+      ],
+      "perche": "Tirando nel verso delle lische la polpa non si sfalda.",
+      "errori": [
+        "Tirare contro il verso della lisca",
+        "Spinarlo prima di dissalarlo, quando la polpa è ancora rigida"
+      ],
+      "stato": "bozza",
+      "riconosci": {
+        "azioni": [
+          "spin",
+          "lisc"
+        ],
+        "ingredienti": [
+          "baccal"
+        ]
+      }
     }
   ]
 }
