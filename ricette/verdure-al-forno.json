@@ -2,62 +2,89 @@
   "standard": "ricetta-guidata/0.2",
   "id": "verdure-al-forno",
   "titolo": "Verdure al forno",
-  "descrizione": "Verdure invernali arrosto con olio, sale e rosmarino.",
-  "porzioni": 7,
+  "descrizione": "Il misto classico: patate, carote, peperoni, melanzane, zucchine, cipolle e pomodorini, infornati a tempi diversi così sono tutti cotti al punto giusto.",
+  "porzioni": 4,
   "tag": [
     "contorno",
     "verdure",
-    "senza glutine",
-    "vigilia"
+    "senza glutine"
   ],
   "diete": [
     "vegano",
     "vegetariano"
   ],
   "allergeni": [],
-  "kcal": 230,
+  "kcal": 320,
   "conservazione": "Si tengono 2 giorni in frigo; si riscaldano in forno.",
   "ingredienti": [
     {
       "id": "patate",
       "nome": "Patate",
-      "q": 800,
+      "q": 500,
       "u": "g",
-      "reparto": "Frutta e verdura"
-    },
-    {
-      "id": "zucca",
-      "nome": "Zucca",
-      "q": 600,
-      "u": "g",
-      "reparto": "Frutta e verdura"
-    },
-    {
-      "id": "finocchi",
-      "nome": "Finocchio",
-      "q": 2,
-      "u": "pz",
+      "casa": "3 patate medie",
       "reparto": "Frutta e verdura"
     },
     {
       "id": "carote",
-      "nome": "Carota",
-      "q": 3,
-      "u": "pz",
+      "nome": "Carote",
+      "q": 200,
+      "u": "g",
+      "casa": "2 carote grandi",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "peperoni",
+      "nome": "Peperoni rossi e gialli",
+      "q": 400,
+      "u": "g",
+      "casa": "2 peperoni",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "melanzana",
+      "nome": "Melanzana",
+      "q": 300,
+      "u": "g",
+      "casa": "1 melanzana media",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "zucchine",
+      "nome": "Zucchine",
+      "q": 300,
+      "u": "g",
+      "casa": "2 zucchine medie",
       "reparto": "Frutta e verdura"
     },
     {
       "id": "cipolle",
-      "nome": "Cipolla rossa",
-      "q": 3,
+      "nome": "Cipolle rosse",
+      "q": 200,
+      "u": "g",
+      "casa": "2 cipolle",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "pomodorini",
+      "nome": "Pomodorini",
+      "q": 200,
+      "u": "g",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "aglio",
+      "nome": "Aglio",
+      "q": 2,
       "u": "pz",
+      "casa": "2 spicchi in camicia",
       "reparto": "Frutta e verdura"
     },
     {
       "id": "rosmarino",
       "nome": "Rosmarino",
-      "q": 10,
-      "u": "g",
+      "q": 2,
+      "u": "pz",
       "casa": "2 rametti",
       "reparto": "Frutta e verdura"
     },
@@ -70,10 +97,17 @@
     },
     {
       "id": "sale",
-      "nome": "Sale grosso",
-      "q": 15,
+      "nome": "Sale fino",
+      "q": 8,
       "u": "g",
-      "casa": "1 cucchiaio raso",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "pepe",
+      "nome": "Pepe nero",
+      "q": 0,
+      "u": "g",
+      "opzionale": true,
       "reparto": "Dispensa"
     }
   ],
@@ -91,59 +125,92 @@
       "testo": "Aspetta che arrivi in temperatura."
     },
     {
-      "id": "taglia",
-      "titolo": "Taglia le verdure",
+      "id": "taglia-dure",
+      "titolo": "Taglia patate e carote",
       "tipo": "attivo",
-      "durata": 1200,
+      "durata": 480,
       "ingredienti": [
         "patate",
-        "zucca",
-        "finocchi",
-        "carote",
-        "cipolle"
+        "carote"
       ],
-      "testo": "Pela e taglia tutto a pezzi di grandezza simile, circa 3 cm.",
+      "testo": "Pela le patate e tagliale a pezzi di circa 3 cm; pela le carote e tagliale a rondelle spesse 1 cm.",
       "anticipabile": {
         "ore": 12,
-        "come": "Patate in acqua fredda, le altre verdure coperte in frigo"
+        "come": "Patate in acqua fredda, carote coperte in frigo"
       }
     },
     {
-      "id": "condisci",
-      "titolo": "Condisci le verdure",
+      "id": "taglia-tenere",
+      "titolo": "Taglia le altre verdure",
       "tipo": "attivo",
-      "durata": 180,
-      "dopo": [
-        "taglia"
-      ],
+      "durata": 720,
       "ingredienti": [
-        "olio",
-        "rosmarino",
-        "sale"
+        "peperoni",
+        "melanzana",
+        "zucchine",
+        "cipolle"
       ],
-      "testo": "Mescolale in teglia con olio, sale e rosmarino e stendile in un solo strato."
+      "testo": "Peperoni a falde di 3 cm senza semi, melanzana e zucchine a tocchetti di 3 cm, cipolle a spicchi.",
+      "anticipabile": {
+        "ore": 6,
+        "come": "Coperte in frigo, separate dalle patate"
+      }
     },
     {
-      "id": "cuoci",
-      "titolo": "Arrostisci le verdure",
+      "id": "inforna-dure",
+      "titolo": "Inforna patate e carote",
       "tipo": "passivo",
-      "durata": 2400,
-      "avvio": 20,
-      "avvio_testo": "Inforna la teglia.",
+      "durata": 900,
+      "avvio": 120,
+      "avvio_testo": "In teglia con metà dell'olio, sale, aglio e rosmarino, in un solo strato; inforna.",
       "dopo": [
         "preriscalda",
-        "condisci"
+        "taglia-dure"
       ],
       "risorsa": "forno",
       "temperatura": 200,
       "tecnica": "arrosto-alto",
-      "testo": "Devono essere tenere dentro e dorate sui bordi.",
-      "controlli": [
-        {
-          "a": 1200,
-          "testo": "Gira le verdure"
-        }
-      ]
+      "ingredienti": [
+        "olio",
+        "sale",
+        "aglio",
+        "rosmarino"
+      ],
+      "testo": "Partono prima perché sono le più lente a cuocere."
+    },
+    {
+      "id": "aggiungi-tenere",
+      "titolo": "Aggiungi le altre verdure",
+      "tipo": "passivo",
+      "durata": 900,
+      "avvio": 120,
+      "avvio_testo": "Condisci peperoni, melanzana, zucchine e cipolle con il resto dell'olio e un pizzico di sale, aggiungili in teglia e mescola.",
+      "dopo": [
+        "inforna-dure",
+        "taglia-tenere"
+      ],
+      "risorsa": "forno",
+      "temperatura": 200,
+      "tecnica": "arrosto-alto",
+      "testo": "Non sovrapporle troppo, altrimenti cuociono a vapore invece di arrostire."
+    },
+    {
+      "id": "pomodorini",
+      "titolo": "Aggiungi i pomodorini e finisci la cottura",
+      "tipo": "passivo",
+      "durata": 900,
+      "avvio": 60,
+      "avvio_testo": "Aggiungi i pomodorini interi, gira tutte le verdure e rimetti in forno.",
+      "dopo": [
+        "aggiungi-tenere"
+      ],
+      "risorsa": "forno",
+      "temperatura": 200,
+      "ingredienti": [
+        "pomodorini",
+        "pepe"
+      ],
+      "testo": "Sono pronte quando sono tenere dentro e dorate sui bordi; pepa a fine cottura."
     }
   ]
 }

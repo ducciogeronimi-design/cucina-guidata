@@ -1,0 +1,86 @@
+{
+  "standard": "ricetta-guidata/0.2",
+  "id": "maionese-della-casa",
+  "titolo": "Maionese della casa",
+  "descrizione": "Maionese montata con il frullatore a immersione, da servire con il pesce.",
+  "porzioni": 7,
+  "tag": [
+    "salsa",
+    "senza glutine"
+  ],
+  "diete": [
+    "vegetariano"
+  ],
+  "allergeni": [
+    "uova"
+  ],
+  "kcal": 500,
+  "conservazione": "Si tiene un giorno in frigo, coperta con pellicola a contatto.",
+  "ingredienti": [
+    {
+      "id": "tuorli",
+      "nome": "Tuorli",
+      "q": 3,
+      "u": "pz",
+      "casa": "Da 3 uova a temperatura ambiente",
+      "reparto": "Latticini e uova"
+    },
+    {
+      "id": "olio-semi",
+      "nome": "Olio di semi",
+      "q": 400,
+      "u": "ml",
+      "reparto": "Salse e condimenti"
+    },
+    {
+      "id": "limone",
+      "nome": "Limone",
+      "q": 1,
+      "u": "pz",
+      "casa": "Serve il succo di mezzo limone",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "sale",
+      "nome": "Sale fino",
+      "q": 2,
+      "u": "g",
+      "casa": "Un pizzico",
+      "reparto": "Dispensa"
+    }
+  ],
+  "passaggi": [
+    {
+      "id": "separa",
+      "titolo": "Separa i tuorli",
+      "tipo": "attivo",
+      "durata": 120,
+      "ingredienti": [
+        "tuorli"
+      ],
+      "testo": "Metti i tuorli in un bicchiere alto e stretto. Gli albumi puoi usarli per la crosta del pesce al sale."
+    },
+    {
+      "id": "monta",
+      "titolo": "Monta la maionese",
+      "tipo": "attivo",
+      "durata": 600,
+      "dopo": [
+        "separa"
+      ],
+      "attrezzi": [
+        "minipimer"
+      ],
+      "ingredienti": [
+        "olio-semi",
+        "limone",
+        "sale"
+      ],
+      "testo": "Con il frullatore a immersione monta i tuorli con il sale e il succo di mezzo limone, versando l'olio a filo finché è densa.",
+      "anticipabile": {
+        "ore": 24,
+        "come": "In frigo, coperta con pellicola a contatto"
+      }
+    }
+  ]
+}

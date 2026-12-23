@@ -1,0 +1,198 @@
+{
+  "standard": "ricetta-guidata/0.2",
+  "id": "trippa-alla-fiorentina",
+  "titolo": "Trippa alla fiorentina",
+  "descrizione": "Trippa a listarelle cotta a lungo nel pomodoro con il soffritto, servita con parmigiano.",
+  "porzioni": 4,
+  "tag": [
+    "secondo",
+    "carne",
+    "senza glutine"
+  ],
+  "diete": [],
+  "allergeni": [
+    "latte",
+    "sedano"
+  ],
+  "kcal": 420,
+  "conservazione": "È ancora più buona il giorno dopo: si tiene 2 giorni in frigo e si scalda a fuoco basso.",
+  "ingredienti": [
+    {
+      "id": "trippa",
+      "nome": "Trippa già pulita e precotta",
+      "q": 1000,
+      "u": "g",
+      "casa": "Cuffia e croce, chiedila già cotta al trippaio",
+      "reparto": "Carne e pesce"
+    },
+    {
+      "id": "pomodoro",
+      "nome": "Pelati o passata di pomodoro",
+      "q": 400,
+      "u": "g",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "cipolla",
+      "nome": "Cipolla",
+      "q": 1,
+      "u": "pz",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "carota",
+      "nome": "Carota",
+      "q": 1,
+      "u": "pz",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "sedano",
+      "nome": "Sedano",
+      "q": 1,
+      "u": "pz",
+      "casa": "1 costa",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "olio",
+      "nome": "Olio extravergine d'oliva",
+      "q": 50,
+      "u": "ml",
+      "reparto": "Salse e condimenti"
+    },
+    {
+      "id": "parmigiano",
+      "nome": "Parmigiano grattugiato",
+      "q": 60,
+      "u": "g",
+      "reparto": "Latticini e uova"
+    },
+    {
+      "id": "basilico",
+      "nome": "Basilico",
+      "q": 4,
+      "u": "pz",
+      "casa": "Qualche foglia",
+      "opzionale": true,
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "sale",
+      "nome": "Sale fino",
+      "q": 6,
+      "u": "g",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "pepe",
+      "nome": "Pepe nero",
+      "q": 0,
+      "u": "g",
+      "reparto": "Dispensa"
+    }
+  ],
+  "passaggi": [
+    {
+      "id": "taglia",
+      "titolo": "Taglia la trippa a listarelle",
+      "tipo": "attivo",
+      "durata": 600,
+      "ingredienti": [
+        "trippa"
+      ],
+      "testo": "Sciacquala sotto l'acqua fredda, asciugala e tagliala a strisce larghe circa 1 cm e lunghe 5-6 cm.",
+      "anticipabile": {
+        "ore": 24,
+        "come": "Coperta in frigo"
+      }
+    },
+    {
+      "id": "trita",
+      "titolo": "Trita cipolla, carota e sedano",
+      "tipo": "attivo",
+      "durata": 480,
+      "tecnica": "trito",
+      "ingredienti": [
+        "cipolla",
+        "carota",
+        "sedano"
+      ],
+      "testo": "Pela cipolla e carota e trita tutto finemente.",
+      "anticipabile": {
+        "ore": 12,
+        "come": "Coperto in frigo"
+      }
+    },
+    {
+      "id": "soffritto",
+      "titolo": "Fai il soffritto",
+      "tipo": "attivo",
+      "durata": 480,
+      "dopo": [
+        "trita"
+      ],
+      "risorsa": "fornello",
+      "ingredienti": [
+        "olio"
+      ],
+      "testo": "In un tegame largo scalda l'olio a fuoco medio-basso e fai appassire il trito senza farlo colorire, mescolando."
+    },
+    {
+      "id": "insaporisci",
+      "titolo": "Insaporisci la trippa",
+      "tipo": "attivo",
+      "durata": 300,
+      "dopo": [
+        "soffritto",
+        "taglia"
+      ],
+      "risorsa": "fornello",
+      "ingredienti": [
+        "sale",
+        "pepe"
+      ],
+      "testo": "Aggiungi la trippa, sala, pepa e falla insaporire mescolando finché perde la sua acqua."
+    },
+    {
+      "id": "cuoci",
+      "titolo": "Cuoci la trippa nel pomodoro",
+      "tipo": "passivo",
+      "durata": 2400,
+      "avvio": 60,
+      "avvio_testo": "Aggiungi il pomodoro schiacciato, mescola, copri e abbassa il fuoco al minimo.",
+      "dopo": [
+        "insaporisci"
+      ],
+      "risorsa": "fornello",
+      "ingredienti": [
+        "pomodoro"
+      ],
+      "testo": "Il sugo deve restringersi e diventare denso; se asciuga troppo aggiungi un goccio d'acqua calda.",
+      "controlli": [
+        {
+          "ogni": 600,
+          "testo": "Mescola e controlla che non attacchi"
+        }
+      ],
+      "anticipabile": {
+        "ore": 48,
+        "come": "In frigo; si scalda a fuoco basso con un goccio d'acqua"
+      }
+    },
+    {
+      "id": "servi",
+      "titolo": "Servi con il parmigiano",
+      "tipo": "attivo",
+      "durata": 180,
+      "dopo": [
+        "cuoci"
+      ],
+      "ingredienti": [
+        "parmigiano",
+        "basilico"
+      ],
+      "testo": "Spegni, unisci metà del parmigiano e il basilico spezzettato; servi ben calda con il resto del parmigiano a parte."
+    }
+  ]
+}

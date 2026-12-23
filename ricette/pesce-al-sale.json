@@ -1,8 +1,8 @@
 {
   "standard": "ricetta-guidata/0.2",
   "id": "pesce-al-sale",
-  "titolo": "Pesce al sale con maionese della casa",
-  "descrizione": "Branzini o orate cotti interi in crosta di sale, serviti con maionese fatta con i tuorli avanzati.",
+  "titolo": "Pesce al sale",
+  "descrizione": "Branzini o orate cotti interi in crosta di sale e albumi.",
   "porzioni": 7,
   "tag": [
     "secondo",
@@ -17,8 +17,8 @@
     "pesce",
     "uova"
   ],
-  "kcal": 690,
-  "conservazione": "La maionese si tiene un giorno in frigo, coperta; il pesce va servito appena sfornato.",
+  "kcal": 190,
+  "conservazione": "Va servito appena sfornato.",
   "ingredienti": [
     {
       "id": "pesce",
@@ -37,24 +37,11 @@
     },
     {
       "id": "uova",
-      "nome": "Uova",
+      "nome": "Uova (solo gli albumi)",
       "q": 3,
       "u": "pz",
-      "reparto": "Latticini e uova"
-    },
-    {
-      "id": "olio-semi",
-      "nome": "Olio di semi",
-      "q": 400,
-      "u": "ml",
-      "reparto": "Salse e condimenti"
-    },
-    {
-      "id": "limone",
-      "nome": "Limone",
-      "q": 1,
-      "u": "pz",
-      "reparto": "Frutta e verdura"
+      "reparto": "Latticini e uova",
+      "casa": "I tuorli puoi usarli per la maionese della casa"
     }
   ],
   "passaggi": [
@@ -78,7 +65,7 @@
       "ingredienti": [
         "uova"
       ],
-      "testo": "Metti gli albumi in una ciotola grande per la crosta e i tuorli in una piccola per la maionese."
+      "testo": "Metti gli albumi in una ciotola grande per la crosta. Tieni da parte i tuorli: servono per la maionese, se la fai."
     },
     {
       "id": "crosta",
@@ -130,24 +117,6 @@
       "testo": "La crosta deve diventare dura e leggermente dorata."
     },
     {
-      "id": "maionese",
-      "titolo": "Monta la maionese",
-      "tipo": "attivo",
-      "durata": 600,
-      "dopo": [
-        "separa"
-      ],
-      "ingredienti": [
-        "olio-semi",
-        "limone"
-      ],
-      "testo": "Con il frullatore a immersione monta i tuorli con un pizzico di sale e il succo di mezzo limone, versando l'olio a filo finché è densa.",
-      "anticipabile": {
-        "ore": 24,
-        "come": "In frigo, coperta con pellicola a contatto"
-      }
-    },
-    {
       "id": "riposa",
       "titolo": "Fai riposare il pesce",
       "tipo": "passivo",
@@ -165,10 +134,9 @@
       "tipo": "attivo",
       "durata": 600,
       "dopo": [
-        "riposa",
-        "maionese"
+        "riposa"
       ],
-      "testo": "Rompi la crosta davanti agli ospiti, togli la pelle e servi i filetti con la maionese."
+      "testo": "Rompi la crosta davanti agli ospiti, togli la pelle e servi i filetti, se vuoi con la maionese della casa."
     }
   ]
 }
