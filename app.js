@@ -1,6 +1,6 @@
 {
-const FILE = ['ricette/cipolle-caramellate.json', 'ricette/droga-rossa.json', 'ricette/crostini-polenta-baccala.json', 'ricette/risotto-seppie-mazzancolle.json', 'ricette/pesce-al-sale.json', 'ricette/verdure-al-forno.json'];
-const COLORI = ['#e8930c', '#ef4a36', '#3b6fe0', '#8a5cf6', '#1f9d66', '#e0457b'];
+const FILE = ['ricette/cipolle-caramellate.json', 'ricette/droga-rossa.json', 'ricette/crostini-polenta-baccala.json', 'ricette/risotto-seppie-mazzancolle.json', 'ricette/pesce-al-sale.json', 'ricette/maionese-della-casa.json', 'ricette/verdure-al-forno.json', 'ricette/trippa-alla-fiorentina.json'];
+const COLORI = ['#e8930c', '#ef4a36', '#3b6fe0', '#8a5cf6', '#1f9d66', '#d4a50f', '#e0457b', '#9a5b34'];
 const CHIAVE = 'cucina-poc-v1';
 const VISTE = ['ricette', 'menu', 'cucina', 'attrezzi', 'standard'];
 const H = window.claude?.hot;
@@ -71,11 +71,17 @@ const PAUSA_DEF = 20;
 const FRESCO = { secondo: 3, primo: 3, antipasto: 2, contorno: 1 }; // minuti tra un'uscita e la successiva, se non indicati
 // Le uscite del menu, in ordine: { u, nome, corsi, ids, off (secondi dopo la prima), pausa (minuti dalla precedente) }
 function servizio(M) {
-  const per = {};
-  for (const x of M.ricette) { if (!ricetta(x.id)) continue; const c = corsoMenu(x); (per[USCITA[c]] ||= { u: USCITA[c], corsi: new Set(), ids: [] }).corsi.add(c); per[USCITA[c]].ids.push(x.id); }
+  const per = {}, extra = [];
+  for (const x of M.ricette) {
+    if (!ricetta(x.id)) continue; const c = corsoMenu(x);
+    if (c === 'altro') { extra.push(x.id); continue; } // salse ed extra non fanno un'uscita a sé
+    (per[USCITA[c]] ||= { u: USCITA[c], corsi: new Set(), ids: [] }).corsi.add(c); per[USCITA[c]].ids.push(x.id);
+  }
   // ordine scelto dall'utente (M.ordine, elenco di uscite); quelle non elencate vanno in fondo nell'ordine classico
   const ord = Array.isArray(M.ordine) ? M.ordine : [], pos = u => ord.includes(u) ? ord.indexOf(u) : 100 + u;
   const usc = Object.values(per).sort((a, b) => pos(a.u) - pos(b.u));
+  // salse ed extra vanno con la prima portata servita (si possono trascinare altrove)
+  if (extra.length) { if (usc.length) usc[0].ids.push(...extra); else usc.push({ u: 0, corsi: new Set(['altro']), ids: extra }); }
   let off = 0;
   usc.forEach((g, i) => {
     const vere = CORSI.filter(([c]) => g.corsi.has(c)).map(([, uno]) => uno);
@@ -521,7 +527,7 @@ function pianoHtml(mn, P) {
     <input type="time" id="target" value="${esc(mn.ora || '20:00')}" ${mn.modo === 'target' ? '' : 'disabled'} aria-label="Ora in cui vuoi essere pronto"></span>
   </div>
   ${P.avviso ? `<p class="warn">${esc(P.avviso)}</p>` : ''}
-  ${P.attese.map(a => `<p class="warn"><b>${esc(a.r.titolo)}</b> finisce di cuocere alle ${ora(P.inizio + a.fine * 1000)}, ${durata(a.g)} prima del necessario, perché l'attrezzo (${esc(NOME_ATT[a.attrezzo] || a.attrezzo)}) serve a un altro piatto. Con un attrezzo in più, o spostando un piatto in un'altra portata, uscirebbe appena fatto.</p>`).join('')}
+  ${P.attese.map(a => `<p class="warn"><b>${esc(a.r.titolo)}</b> finisce di cuocere alle ${ora(P.inizio + a.fine * 1000)}, ${durata(a.g)} prima del necessario: a quell'ora le tue mani o l'attrezzo (${esc(NOME_ATT[a.attrezzo] || a.attrezzo)}) servono a un altro piatto. Con un attrezzo in più, o spostando un piatto in un'altra portata, uscirebbe appena fatto.</p>`).join('')}
   ${Object.keys(P.manca).length ? `<p class="warn">Per questo menu ti manca: ${Object.entries(P.manca).map(([a, rs]) => `<b>${esc(NOME_ATT[a])}</b> (${rs.map(esc).join(', ')})`).join('; ')}. Il piano lo conta come se ne avessi uno: aggiorna l'attrezzatura qui sotto se ce l'hai.</p>` : ''}
   <p class="attsum">La tua attrezzatura: ${ATTREZZI.filter(([id]) => S.attrezzi[id]).map(([id, n, , uno]) => S.attrezzi[id] === 1 ? `1 ${esc(uno)}` : `${S.attrezzi[id]} ${esc(n.replace(/ \(.*\)/, '').toLowerCase())}`).join(', ') || 'niente'} · <a href="#attrezzi">cambia</a></p>
   <div class="kpi">
