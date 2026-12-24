@@ -16,6 +16,10 @@
     "solfiti"
   ],
   "kcal": 160,
+  "riscaldabile": {
+    "risorsa": "fornello",
+    "durata": 300
+  },
   "conservazione": "In frigo, in un barattolo chiuso, 5-7 giorni.",
   "ingredienti": [
     {

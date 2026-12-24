@@ -15,6 +15,10 @@
     "sedano"
   ],
   "kcal": 420,
+  "riscaldabile": {
+    "risorsa": "fornello",
+    "durata": 600
+  },
   "conservazione": "È ancora più buona il giorno dopo: si tiene 2 giorni in frigo e si scalda a fuoco basso.",
   "ingredienti": [
     {

@@ -15,6 +15,11 @@
   ],
   "allergeni": [],
   "kcal": 320,
+  "riscaldabile": {
+    "risorsa": "forno",
+    "durata": 600,
+    "temperatura": 180
+  },
   "conservazione": "Si tengono 2 giorni in frigo; si riscaldano in forno.",
   "ingredienti": [
     {
