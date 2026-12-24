@@ -50,7 +50,7 @@ function conModifiche(r) {
   const m = S.mod?.[r.id]; if (!m) return r;
   const c = cacheMod.get(r.id);
   if (c && c.r === r && c.m === m) return c.out;
-  const out = { ...r, ingredienti: Array.isArray(m.ingredienti) ? m.ingredienti : r.ingredienti, note: typeof m.note === 'string' ? m.note : '', modificata: Array.isArray(m.ingredienti) };
+  const out = { ...r, ingredienti: Array.isArray(m.ingredienti) ? m.ingredienti : r.ingredienti, note: typeof m.note === 'string' ? m.note : '', modificata: Array.isArray(m.ingredienti), ...('riscaldabile' in m ? { riscaldabile: m.riscaldabile || null } : {}) };
   cacheMod.set(r.id, { r, m, out }); return out;
 }
 const originale = id => [...LIB.base, ...(S.importate || [])].find(r => r.id === id);
@@ -146,6 +146,7 @@ function valida(r) {
   if (typeof r.porzioni !== 'number' || !(r.porzioni > 0)) err.push('"porzioni" deve essere un numero maggiore di zero.');
   if (!Array.isArray(r.ingredienti)) err.push('Manca l\'elenco "ingredienti".');
   if (r.diete != null && !(Array.isArray(r.diete) && r.diete.every(d => DIETE.includes(d) || d === 'senza glutine'))) err.push(`"diete" deve essere un elenco con questi valori: ${DIETE.join(', ')}.`);
+  if (r.riscaldabile != null && !riscDi(r)) err.push('"riscaldabile" deve indicare "risorsa" (forno, fornello o microonde) e "durata" in secondi.');
   if (r.kcal != null && !(typeof r.kcal === 'number' && r.kcal > 0 && r.kcal < 10000)) err.push('"kcal" deve essere un numero: le calorie stimate per porzione.');
   if (r.allergeni != null && !(Array.isArray(r.allergeni) && r.allergeni.every(a => ALL_ID.includes(a)))) err.push(`"allergeni" deve essere un elenco con questi valori: ${ALL_ID.join(', ')}.`);
   if (!Array.isArray(r.passaggi) || !r.passaggi.length) { err.push('Manca l\'elenco "passaggi".'); return err; }
@@ -234,7 +235,7 @@ function impatto(P) {
 }
 
 function calcolaPiano(mn) {
-  const sel = scelteMenu(mn);
+  const sel = conRiscalda(scelteMenu(mn), id => !!mn.riscalda?.[id]);
   const esclusi = new Set(Object.keys(mn.anticipo || {}).filter(k => mn.anticipo[k]));
   const { lista, out, M, L } = pianoPer(sel, esclusi);
   const mani = lista.reduce((a, x) => a + (out[x.k].ce - out[x.k].cs), 0);
@@ -277,10 +278,24 @@ function uscite(mn, P) {
   });
 }
 
+// ---------- piatti preparati prima e riscaldati ----------
+// riscaldabile: { risorsa: forno|fornello|microonde, durata (s), temperatura? } oppure assente/null
+const RISC = { forno: 'in forno', fornello: 'sul fuoco', microonde: 'nel microonde' };
+const riscDi = r => { const x = r?.riscaldabile; return x && typeof x === 'object' && RISC[x.risorsa] ? { risorsa: x.risorsa, durata: Math.round(num(x.durata, 60, 3600, 600)), ...(x.risorsa === 'forno' ? { temperatura: Math.round(num(x.temperatura, 100, 250, 180)) } : {}) } : null; };
+const riscTesto = x => `${RISC[x.risorsa]}${x.temperatura ? ' a ' + x.temperatura + ' °C' : ''} per ${durata(x.durata)}`;
+// Al posto dei passaggi, il giorno stesso resta solo "Riscalda": la ricetta si fa prima.
+function versioneRiscalda(r) {
+  const x = riscDi(r); if (!x) return r;
+  return { ...r, passaggi: [{ id: 'riscalda', titolo: 'Riscalda: ' + r.titolo.charAt(0).toLowerCase() + r.titolo.slice(1), tipo: 'passivo', durata: x.durata, avvio: 60,
+    avvio_testo: `Rimetti ${RISC[x.risorsa]}${x.temperatura ? ' a ' + x.temperatura + ' °C' : ''} quello che hai preparato prima.`, risorsa: x.risorsa, ...(x.temperatura ? { temperatura: x.temperatura } : {}),
+    testo: 'Deve essere ben caldo anche al centro.' }] };
+}
+const conRiscalda = (sel, flag) => sel.map(x => flag(x.r.id) && riscDi(x.r) ? { ...x, r: versioneRiscalda(x.r), prima: x.r } : x);
+
 // ---------- sessione di cucina ----------
 function sessioneLista() {
   const ses = S.sessione;
-  const sel = ses.ricette.map(x => ({ r: ricetta(x.id), porzioni: x.porzioni, off: x.off || 0 })).filter(x => x.r);
+  const sel = conRiscalda(ses.ricette.map(x => ({ r: ricetta(x.id), porzioni: x.porzioni, off: x.off || 0 })).filter(x => x.r), id => ses.ricette.find(x => x.id === id)?.riscalda);
   return Plan.passi(sel, new Set(ses.anticipati));
 }
 function ripianifica() {
@@ -328,7 +343,7 @@ function cambiaStato(k, v) {
 function avviaSessione(P, M) {
   const passi = {};
   for (const x of P.lista) passi[x.k] = { stato: 'da fare', ps: P.inizio + P.out[x.k].s * 1000, pe: P.inizio + P.out[x.k].e * 1000 };
-  S.sessione = { menu: M.id, avviata: Date.now(), inizio: P.inizio, fine: P.inizio + P.M * 1000, ricette: P.sel.map(x => ({ id: x.r.id, porzioni: x.porzioni, off: x.off })), anticipati: [...P.esclusi], passi };
+  S.sessione = { menu: M.id, avviata: Date.now(), inizio: P.inizio, fine: P.inizio + P.M * 1000, ricette: P.sel.map(x => ({ id: x.r.id, porzioni: x.porzioni, off: x.off, ...(x.prima ? { riscalda: true } : {}) })), anticipati: [...P.esclusi], passi };
   avvisi = []; salva();
   sbloccaAudio();
   location.hash = 'cucina'; mostra();
@@ -558,6 +573,7 @@ function pianoHtml(mn, P) {
   <p class="legend"><span class="sw"></span> mani occupate <span class="sw pas"></span> va da solo <span class="sw tav"></span> a tavola${S.vistaTl === 'attrezzo' ? ' · il colore indica la ricetta' : ''}</p>
   <h2>Quando serve ogni attrezzo</h2>
   <ul class="quando">${Object.entries(I.C).flatMap(([a, ls]) => ls.flatMap((l, i) => l.blocchi.map(b => ({ a, i, n: ls.length, b })))).sort((x, y) => x.b.s - y.b.s).map(({ a, i, n, b }) => `<li style="--c:${colore(b.rid)}"><time>${ora(P.inizio + b.s * 1000)}–${ora(P.inizio + b.e * 1000)}</time><span><b>${esc(nomeCorsia(a, i, n))}</b> · ${durata(b.e - b.s)}${b.temp ? ' · ' + esc(b.temp) + ' °C' : ''}<small>${esc(ricetta(b.rid)?.titolo)}: ${esc(b.passi.join(', '))}</small></span></li>`).join('')}</ul>
+  ${(() => { const pr = P.sel.filter(x => x.prima); return pr.length ? `<h2>Da preparare prima</h2><p class="lead">Questi piatti li cucini quando vuoi prima del pranzo o della cena; il giorno stesso il piano prevede solo di riscaldarli.</p><ul class="ant">${pr.map(x => `<li><span><b>${esc(x.prima.titolo)}</b> · tutta la ricetta, ${durata(durataRicetta(x.prima))}, poi si riscalda ${esc(riscTesto(riscDi(x.prima)))}. <button class="link" data-mrisc="${esc(x.prima.id)}">Falla al momento</button></span></li>`).join('')}</ul>` : ''; })()}
   ${ant.length ? `<h2>Si può fare prima</h2><ul class="ant">${ant.map(({ r, p, k }) => `<li><label class="tog"><input type="checkbox" data-ant="${esc(k)}" ${mn.anticipo[k] ? 'checked' : ''}> <span><b>${esc(p.titolo)}</b> (${esc(r.titolo)}) · fino a ${esc(p.anticipabile.ore)} h prima, cioè da ${quando(P.inizio - (+p.anticipabile.ore || 0) * 3600000)}. ${esc(p.anticipabile.come || '')}</span></label></li>`).join('')}</ul>` : ''}
   <h2>Cosa fai e quando${giorno(P.inizio) ? ' (' + giorno(P.inizio) + ')' : ''}</h2>
   <ol class="seq">${righe.map(({ x, o }) => `<li style="--c:${colore(x.r.id)}"><time>${ora(P.inizio + o.s * 1000)}</time><span><b>${esc(x.p.titolo)}</b> · ${esc(x.r.titolo)} · ${durata(x.dur)} ${badge(x.p)}${tecnicheDi(x.p, x.r).map(t => tecnicaHtml(t, false, true)).join('')}</span></li>`).join('')}</ol>
@@ -668,7 +684,8 @@ async function locandinaProgramma(M) {
   const P = calcolaPiano(M);
   // passaggi e uscite delle portate, in ordine di tempo (a parità d'ora prima il passaggio)
   const righe = [...P.lista.map(z => ({ z, o: P.out[z.k], t: P.out[z.k].s, n: 0 })), ...(P.uscite.length > 1 || P.uscite.length && P.lista.length ? P.uscite.map(u => ({ u, t: u.s, n: 1 })) : [])].sort((a, b) => a.t - b.t || a.n - b.n);
-  const ant = scelteMenu(M).flatMap(({ r }) => r.passaggi.filter(p => M.anticipo?.[r.id + ':' + p.id]).map(p => ({ r, p })));
+  const ant = [...scelteMenu(M).filter(({ r }) => M.riscalda?.[r.id] && riscDi(r)).map(({ r }) => ({ r, p: { titolo: 'Tutta la ricetta, da riscaldare' } })),
+    ...scelteMenu(M).filter(({ r }) => !(M.riscalda?.[r.id] && riscDi(r))).flatMap(({ r }) => r.passaggi.filter(p => M.anticipo?.[r.id + ':' + p.id]).map(p => ({ r, p })))];
   const W = 1080, pad = 80, rh = 66, testa = 370, hAnt = ant.length ? 90 + ant.length * 50 : 0;
   const H = testa + hAnt + 90 + righe.length * rh + 120;
   const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
@@ -781,6 +798,7 @@ function disegnaDettaglio(primo) {
       <dt>Allergeni</dt><dd>${al ? (al.size ? ALLERGENI.filter(([a]) => al.has(a)).map(([, n]) => esc(n)).join(', ') : 'nessuno') : 'non indicati'}</dd>
       <dt>Calorie</dt><dd>${kcalDi(r) ? `circa ${kcalDi(r)} kcal a porzione · ${Math.round(kcalDi(r) * pers / 10) * 10} kcal in tutto per ${pers}` : 'non indicate'}</dd>
       <dt>Attrezzi</dt><dd>${att.length ? att.map(a => S.attrezzi[a] ? esc(NOME_ATT[a]) : `<span class="miss">${esc(NOME_ATT[a])} (non ce l'hai)</span>`).join(', ') : '—'}</dd>
+      <dt>Riscaldabile</dt><dd>${riscDi(r) ? 'sì, ' + esc(riscTesto(riscDi(r))) : 'no'}</dd>
     </dl>
     <section><div class="det-s"><h3>Ingredienti</h3><div class="por" aria-label="Persone"><button data-detp="-1" aria-label="Una persona in meno">−</button><b>${pers}</b><button data-detp="1" aria-label="Una persona in più">+</button><span>${pers === 1 ? 'persona' : 'persone'}</span></div></div>
       <ul class="ingr">${ingr}</ul>
@@ -788,6 +806,11 @@ function disegnaDettaglio(primo) {
         : pro ? '' : `<div class="edbar"><button id="eMod">Modifica ingredienti</button>${r.modificata ? '<button id="eRip" class="link">Ripristina l\'originale</button>' : ''}</div>`}
       ${r.modificata && !mod ? '<p class="meta">Ingredienti modificati da te: valgono anche per spesa e guida in cucina.</p>' : ''}
       ${pers !== r.porzioni && !mod ? `<p class="meta">La ricetta è per ${r.porzioni}: le quantità sono ricalcolate.</p>` : ''}</section>
+    ${pro ? '' : `<section><h3>Prepararla prima</h3><div class="riscbox">
+      <button class="sw1" id="eRisc" role="switch" aria-checked="${!!riscDi(r)}"><i aria-hidden="true"></i>Si può preparare prima e riscaldare</button>
+      ${riscDi(r) ? `<div class="riscopt"><select id="eRiscR" aria-label="Come si riscalda">${Object.entries(RISC).map(([k, n]) => `<option value="${k}" ${riscDi(r).risorsa === k ? 'selected' : ''}>${n.charAt(0).toUpperCase() + n.slice(1)}</option>`).join('')}</select>
+        <div class="por" aria-label="Minuti per riscaldare"><button id="eRiscM" aria-label="5 minuti in meno">−</button><b>${Math.round(riscDi(r).durata / 60)} min</b><button id="eRiscP" aria-label="5 minuti in più">+</button></div></div>` : ''}
+      <p class="meta">Nel menu potrai scegliere «Falla prima»: la cucini quando vuoi e il giorno stesso il piano prevede solo di riscaldarla.</p></div></section>`}
     ${pro ? '' : `<section><h3>Le tue note</h3><textarea id="eNote" rows="3" maxlength="2000" placeholder="Es. meno sale, usare la pentola grande, piaciuta molto…">${esc(r.note || '')}</textarea></section>`}
     <section><h3>Passaggi</h3><ol class="pass">${r.passaggi.map(p => `<li><div><b>${esc(p.titolo)}</b> <span class="meta">· ${durata(p.durata)}</span> ${badge(p)}${p.anticipabile ? ' <span class="b ant">anticipabile</span>' : ''}</div>${p.testo ? `<p>${esc(p.testo)}</p>` : ''}${tecnicheDi(p, r).map(t => tecnicaHtml(t, false, true)).join('')}</li>`).join('')}</ol></section>
     ${r.fonte ? `<p class="meta">Fonte: ${urlSicuro(r.fonte.url || r.fonte) ? `<a href="${esc(r.fonte.url || r.fonte)}" target="_blank" rel="noopener noreferrer">${esc(r.fonte.titolo || r.fonte.url || r.fonte)}</a>` : esc(r.fonte.titolo || String(r.fonte))}</p>` : ''}
@@ -825,6 +848,14 @@ function disegnaDettaglio(primo) {
     salvaMod({ ingredienti: l });
   });
   $('#eNote').oninput = e => salvaMod({ note: e.target.value.slice(0, 2000) });
+  // preparabile prima e riscaldabile: si salva sopra la ricetta (false = "no", anche se l'originale dice sì)
+  const rx = riscDi(r);
+  $('#eRisc').onclick = () => { salvaMod({ riscaldabile: rx ? false : (riscDi(originale(r.id)) || { risorsa: 'forno', durata: 600, temperatura: 180 }) }); disegnaDettaglio(); };
+  if (rx) {
+    $('#eRiscR').onchange = e => { const v = { ...rx, risorsa: e.target.value }; if (v.risorsa === 'forno') v.temperatura = rx.temperatura || 180; else delete v.temperatura; salvaMod({ riscaldabile: v }); disegnaDettaglio(); };
+    $('#eRiscM').onclick = () => { salvaMod({ riscaldabile: { ...rx, durata: Math.max(300, rx.durata - 300) } }); disegnaDettaglio(); };
+    $('#eRiscP').onclick = () => { salvaMod({ riscaldabile: { ...rx, durata: Math.min(3600, rx.durata + 300) } }); disegnaDettaglio(); };
+  }
   if (primo) $('#detChiudi').focus();
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && dettaglio) chiudiRicetta(); });
@@ -841,6 +872,7 @@ function menuListaHtml(M, P) {
       <span class="nm">${esc(r.titolo)}</span>
       <select data-mcorso="${esc(r.id)}" aria-label="Portata di ${esc(r.titolo)}">${CORSI_TUTTI.map(([c, uno]) => `<option value="${c}" ${corsoMenu(x) === c ? 'selected' : ''}>${esc(uno)}</option>`).join('')}</select>
       <div class="por"><button data-mpor="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${x.porzioni}</b><button data-mpor="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div>
+      ${riscDi(r) ? `<button class="rchip" data-mrisc="${esc(r.id)}" aria-pressed="${!!M.riscalda?.[r.id]}" title="Si prepara prima e si riscalda ${esc(riscTesto(riscDi(r)))}">${M.riscalda?.[r.id] ? '✓ Fatta prima' : 'Falla prima'}</button>` : ''}
       <button class="link" data-mrim="${esc(r.id)}">Togli</button></li>`; };
   return `<ol class="ml">${usc.map((g, i) => `${i ? pausaHtml(g, usc[i - 1]) : ''}
     <li class="grp" data-u="${g.u}"><div class="gh">${usc.length > 1 ? `<button class="grip" data-grip="${g.u}" aria-label="Sposta ${esc(g.nome)}: trascina, oppure frecce su e giù">⠿</button>` : ''}<b>${esc(g.nome)}</b>${orari[g.u] != null ? `<time>${ora(P.inizio + orari[g.u] * 1000)}</time>` : ''}</div>
@@ -925,7 +957,7 @@ function vStandard() {
   $('#main').innerHTML = `
   <h1>Lo standard ricetta-guidata/0.2</h1>
   <p class="lead">Ogni ricetta si può scambiare con <a href="https://schema.org/Recipe" target="_blank" rel="noopener noreferrer">schema.org/Recipe</a>, il formato che usano i siti di ricette e i motori di ricerca. «Copia come schema.org» produce un JSON-LD valido: titolo → <code>name</code>, porzioni → <code>recipeYield</code>, ingredienti → <code>recipeIngredient</code>, passaggi → <code>recipeInstructions</code> (HowToStep), durata → <code>totalTime</code>, portata → <code>recipeCategory</code>, diete → <code>suitableForDiet</code>, calorie → <code>nutrition.calories</code>, attrezzi → <code>tool</code>, fonte → <code>isBasedOn</code>. I dati che schema.org non prevede (tipo attivo o passivo, dipendenze, attrezzo occupato, tecniche) viaggiano nella proprietà <code>ricettaGuidata</code>, così all'importazione non si perde nulla. All'inverso, una ricetta schema.org qualsiasi si importa: tipo e durata dei passaggi vengono stimati e vanno controllati.</p>
-  <p class="lead">Ingredienti in <code>g</code>, <code>ml</code> o <code>pz</code>; durate in secondi. A livello di ricetta, oltre a titolo, porzioni e ingredienti, c'è <code>diete</code>: un elenco con "vegano", "vegetariano", "pescetariano" (vegano vale anche come vegetariano, vegetariano come pescetariano), e <code>allergeni</code>: l'elenco dei 14 allergeni di legge presenti (${ALL_ID.map(a => '"' + a + '"').join(', ')}). Un elenco vuoto vuol dire «nessuno». C'è anche <code>kcal</code>: le calorie stimate per porzione, contando solo quello che si mangia (non il sale della crosta, non il latte scartato). Si dichiarano a mano, perché dagli ingredienti non si può dedurre con sicurezza.</p>
+  <p class="lead">Ingredienti in <code>g</code>, <code>ml</code> o <code>pz</code>; durate in secondi. A livello di ricetta, oltre a titolo, porzioni e ingredienti, c'è <code>diete</code>: un elenco con "vegano", "vegetariano", "pescetariano" (vegano vale anche come vegetariano, vegetariano come pescetariano), e <code>allergeni</code>: l'elenco dei 14 allergeni di legge presenti (${ALL_ID.map(a => '"' + a + '"').join(', ')}). Un elenco vuoto vuol dire «nessuno». C'è <code>riscaldabile</code>, se tutta la ricetta si può preparare prima e riscaldare: <code>{"risorsa": "forno", "durata": 600, "temperatura": 180}</code> (risorsa forno, fornello o microonde). C'è anche <code>kcal</code>: le calorie stimate per porzione, contando solo quello che si mangia (non il sale della crosta, non il latte scartato). Si dichiarano a mano, perché dagli ingredienti non si può dedurre con sicurezza.</p>
   <p class="lead">Ogni ricetta è un file JSON. Il testo resta leggibile, ma ogni passaggio dice anche al programma se tiene occupate le mani, quanto dura, da cosa dipende e quale tecnica usa.</p>
   <table class="stack"><thead><tr><th>Campo del passaggio</th><th>A cosa serve</th></tr></thead><tbody>${campi.map(([a, b]) => `<tr><td><code>${a}</code></td><td>${b}</td></tr>`).join('')}</tbody></table>
   <h2>Le ricette in formato standard</h2>
@@ -1103,6 +1135,7 @@ document.addEventListener('click', e => {
   const d = b.dataset, ses = S.sessione;
   const M = menuAtt();
   if (d.pzd && M) { cambiaPausa(M, +d.u, pausaDi(M, +d.u) + +d.pzd); return; }
+  if (d.mrisc && M) { M.riscalda = { ...(M.riscalda || {}), [d.mrisc]: !M.riscalda?.[d.mrisc] }; salva(); vMenu(); return; }
   if (d.por) { const r = ricetta(d.por); const n = Math.max(1, (S.sel[r.id] || r.porzioni) + +d.d); if (S.sel[r.id]) S.sel[r.id] = n; else S.porz = { ...(S.porz || {}), [r.id]: n }; salva(); vRicette(); }
   else if (d.mostra) { S.mostra = { ...(S.mostra || {}), [d.mostra]: !S.mostra?.[d.mostra] }; salva(); vRicette(); }
   else if (d.fg) {
@@ -1368,7 +1401,8 @@ function normalizza(x, fonte) {
     diete: (Array.isArray(x.diete) ? x.diete : []).filter(d => DIETE.includes(d)),
     ...(Array.isArray(x.allergeni) ? { allergeni: x.allergeni.filter(a => ALL_ID.includes(a)) } : {}),
     ...(x.kcal != null && num(x.kcal, 1, 9999, 0) ? { kcal: Math.round(num(x.kcal, 1, 9999, 0)) } : {}),
-    ingredienti: ing, passaggi: pas
+    ingredienti: ing, passaggi: pas,
+    ...(riscDi(x) ? { riscaldabile: riscDi(x) } : {})
   };
   const f = urlSicuro(fonte) ? fonte : urlSicuro(x.fonte) ? x.fonte : null;
   if (f) r.fonte = f.slice(0, 500);
@@ -1476,7 +1510,7 @@ function confermaProposta() {
 const ISTRUZIONI_FORMATO = `Trasforma la ricetta in JSON nel formato ricetta-guidata/0.2. Rispondi solo con l'oggetto JSON, senza testo prima o dopo.
 Campi della ricetta: "standard":"ricetta-guidata/0.2", "id" (minuscole e trattini), "titolo", "descrizione" (una frase), "porzioni" (numero), "tag" (un elenco con una sola portata tra antipasto, primo, secondo, contorno, dolce), "diete" (solo se certo: vegano, vegetariano, pescetariano), "allergeni" (tra: ${ALL_ID.join(', ')}; elenco vuoto se nessuno), "kcal" (stima per porzione, numero intero, contando solo ciò che si mangia), "ingredienti", "passaggi".
 Ogni ingrediente: {"id":"i1","nome":"...","q":numero,"u":"g"|"ml"|"pz","reparto":uno tra ${REPARTI.join(', ')}}; aggiungi "opzionale":true se facoltativo. Converti in g, ml o pz (cucchiaio = 15 ml, cucchiaino = 5 ml); per q.b. metti q 0.
-Ogni passaggio: {"id":"p1","titolo":"verbo all'imperativo, breve","testo":"istruzione completa","tipo":"attivo" se tiene occupate le mani oppure "passivo" se va da solo (forno, bollitura, riposo),"durata":secondi,"dopo":[id dei passaggi che devono finire prima],"ingredienti":[id usati]}. Per un passivo aggiungi "avvio" (secondi di lavoro per avviarlo) e, se occupa un attrezzo, "risorsa" tra ${Object.keys(NOME_ATT).join(', ')} con "temperatura" in °C per il forno. Se un passaggio si può fare prima aggiungi "anticipabile":{"ore":numero,"come":"come conservarlo"}.
+Ogni passaggio: {"id":"p1","titolo":"verbo all'imperativo, breve","testo":"istruzione completa","tipo":"attivo" se tiene occupate le mani oppure "passivo" se va da solo (forno, bollitura, riposo),"durata":secondi,"dopo":[id dei passaggi che devono finire prima],"ingredienti":[id usati]}. Per un passivo aggiungi "avvio" (secondi di lavoro per avviarlo) e, se occupa un attrezzo, "risorsa" tra ${Object.keys(NOME_ATT).join(', ')} con "temperatura" in °C per il forno. Se un passaggio si può fare prima aggiungi "anticipabile":{"ore":numero,"come":"come conservarlo"}. Se tutta la ricetta si può preparare prima e riscaldare, aggiungi alla ricetta "riscaldabile":{"risorsa":"forno"|"fornello"|"microonde","durata":secondi,"temperatura":°C se forno}.
 Le dipendenze devono essere quelle vere: due preparazioni indipendenti non dipendono l'una dall'altra. Se un dato manca, stimalo con prudenza. Non inventare ingredienti che non ci sono.`;
 const PROMPT_CHAT = `${ISTRUZIONI_FORMATO}\nLa ricetta è nella foto (o nel testo) che ti allego. Alla fine incollerò il JSON nell'app Cucina guidata, in Ricette, Importa, Testo o JSON.`;
 async function chiediClaude(input, opz, msgEl) {
