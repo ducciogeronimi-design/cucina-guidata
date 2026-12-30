@@ -1,0 +1,80 @@
+{
+  "standard": "ricetta-guidata/0.3",
+  "id": "besciamella",
+  "titolo": "Besciamella",
+  "descrizione": "Salsa di latte, burro e farina, per paste al forno, lasagne e gratin.",
+  "porzioni": 6,
+  "tag": [
+    "base"
+  ],
+  "diete": [
+    "vegetariano"
+  ],
+  "allergeni": [
+    "glutine",
+    "latte"
+  ],
+  "kcal": 130,
+  "anticipabile": {
+    "ore": 24,
+    "come": "In frigo, con pellicola a contatto"
+  },
+  "conservazione": "Si tiene un giorno in frigo, con pellicola a contatto.",
+  "ingredienti": [
+    {
+      "id": "burro",
+      "nome": "Burro",
+      "q": 40,
+      "u": "g",
+      "reparto": "Latticini e uova"
+    },
+    {
+      "id": "farina",
+      "nome": "Farina 00",
+      "q": 40,
+      "u": "g",
+      "casa": "Con farina di riso è senza glutine",
+      "reparto": "Pane e pasta"
+    },
+    {
+      "id": "latte",
+      "nome": "Latte intero",
+      "q": 500,
+      "u": "ml",
+      "reparto": "Latticini e uova"
+    },
+    {
+      "id": "noce-moscata",
+      "nome": "Noce moscata",
+      "q": 0,
+      "u": "g",
+      "casa": "Una grattugiata",
+      "opzionale": true,
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "sale",
+      "nome": "Sale fino",
+      "q": 2,
+      "u": "g",
+      "reparto": "Dispensa"
+    }
+  ],
+  "passaggi": [
+    {
+      "id": "prepara",
+      "titolo": "Prepara la besciamella",
+      "tipo": "attivo",
+      "durata": 600,
+      "risorsa": "fornello",
+      "ingredienti": [
+        "burro",
+        "farina",
+        "latte",
+        "noce-moscata",
+        "sale"
+      ],
+      "testo": "Sciogli il burro, aggiungi la farina e mescola un minuto; versa il latte caldo a filo con la frusta e cuoci finché vela il cucchiaio. Sala e aggiungi la noce moscata."
+    }
+  ]
+}

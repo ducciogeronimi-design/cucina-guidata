@@ -1,0 +1,169 @@
+{
+  "standard": "ricetta-guidata/0.3",
+  "id": "ragu-di-carne",
+  "titolo": "Ragù di carne",
+  "descrizione": "Macinato di manzo e maiale cotto a lungo nel pomodoro con il soffritto.",
+  "porzioni": 6,
+  "tag": [
+    "base"
+  ],
+  "diete": [],
+  "allergeni": [
+    "sedano",
+    "solfiti"
+  ],
+  "kcal": 250,
+  "anticipabile": {
+    "ore": 48,
+    "come": "In frigo, in un contenitore chiuso"
+  },
+  "riscaldabile": {
+    "risorsa": "fornello",
+    "durata": 600
+  },
+  "conservazione": "Si tiene 2 giorni in frigo in un contenitore chiuso, oppure si congela.",
+  "ingredienti": [
+    {
+      "id": "macinato",
+      "nome": "Macinato misto di manzo e maiale",
+      "q": 400,
+      "u": "g",
+      "reparto": "Carne e pesce"
+    },
+    {
+      "id": "passata",
+      "nome": "Passata di pomodoro",
+      "q": 500,
+      "u": "g",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "cipolla",
+      "nome": "Cipolla",
+      "q": 1,
+      "u": "pz",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "carota",
+      "nome": "Carota",
+      "q": 1,
+      "u": "pz",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "sedano",
+      "nome": "Sedano",
+      "q": 1,
+      "u": "pz",
+      "casa": "1 costa",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "vino",
+      "nome": "Vino rosso",
+      "q": 100,
+      "u": "ml",
+      "reparto": "Salse e condimenti"
+    },
+    {
+      "id": "olio",
+      "nome": "Olio extravergine d'oliva",
+      "q": 40,
+      "u": "ml",
+      "reparto": "Salse e condimenti"
+    },
+    {
+      "id": "sale",
+      "nome": "Sale fino",
+      "q": 3,
+      "u": "g",
+      "reparto": "Dispensa"
+    }
+  ],
+  "passaggi": [
+    {
+      "id": "trita",
+      "titolo": "Trita cipolla, carota e sedano",
+      "tipo": "attivo",
+      "durata": 480,
+      "tecnica": "trito",
+      "ingredienti": [
+        "cipolla",
+        "carota",
+        "sedano"
+      ],
+      "testo": "Pela cipolla e carota e trita tutto finemente.",
+      "anticipabile": {
+        "ore": 12,
+        "come": "Coperto in frigo"
+      }
+    },
+    {
+      "id": "soffritto",
+      "titolo": "Fai il soffritto",
+      "tipo": "attivo",
+      "durata": 480,
+      "dopo": [
+        "trita"
+      ],
+      "risorsa": "fornello",
+      "ingredienti": [
+        "olio"
+      ],
+      "testo": "In una casseruola scalda l'olio a fuoco medio-basso e fai appassire il trito senza farlo colorire."
+    },
+    {
+      "id": "rosola",
+      "titolo": "Rosola la carne",
+      "tipo": "attivo",
+      "durata": 360,
+      "dopo": [
+        "soffritto"
+      ],
+      "risorsa": "fornello",
+      "ingredienti": [
+        "macinato"
+      ],
+      "testo": "Alza il fuoco, aggiungi il macinato e sgranalo con un cucchiaio di legno finché non è più rosa."
+    },
+    {
+      "id": "sfuma",
+      "titolo": "Sfuma con il vino",
+      "tipo": "attivo",
+      "durata": 120,
+      "dopo": [
+        "rosola"
+      ],
+      "risorsa": "fornello",
+      "tecnica": "deglassare",
+      "ingredienti": [
+        "vino"
+      ],
+      "testo": "Versa il vino e lascialo evaporare, raschiando il fondo."
+    },
+    {
+      "id": "cuoci",
+      "titolo": "Cuoci il ragù",
+      "tipo": "passivo",
+      "durata": 3600,
+      "avvio": 60,
+      "avvio_testo": "Aggiungi la passata e un pizzico di sale, copri lasciando uno spiraglio e abbassa il fuoco al minimo.",
+      "dopo": [
+        "sfuma"
+      ],
+      "risorsa": "fornello",
+      "ingredienti": [
+        "passata",
+        "sale"
+      ],
+      "testo": "Deve diventare denso e saporito, senza acqua in superficie.",
+      "controlli": [
+        {
+          "ogni": 900,
+          "testo": "Mescola il ragù"
+        }
+      ]
+    }
+  ]
+}

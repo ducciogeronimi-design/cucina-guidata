@@ -1,5 +1,5 @@
 {
-  "standard": "ricetta-guidata/0.2",
+  "standard": "ricetta-guidata/0.3",
   "id": "risotto-seppie-mazzancolle",
   "titolo": "Risotto con seppie e mazzancolle",
   "descrizione": "Risotto con seppie e mazzancolle, cotto nel brodo fatto con i loro gusci.",
@@ -22,6 +22,18 @@
   ],
   "kcal": 520,
   "conservazione": "Il brodo si tiene un giorno in frigo; il risotto va servito appena fatto.",
+  "sottoricette": [
+    {
+      "id": "brodo-di-crostacei",
+      "dose": 1,
+      "dopo": [
+        "sguscia"
+      ],
+      "forniti": [
+        "gusci"
+      ]
+    }
+  ],
   "ingredienti": [
     {
       "id": "riso",
@@ -54,36 +66,6 @@
       "reparto": "Frutta e verdura"
     },
     {
-      "id": "carota",
-      "nome": "Carota",
-      "q": 1,
-      "u": "pz",
-      "reparto": "Frutta e verdura"
-    },
-    {
-      "id": "sedano",
-      "nome": "Sedano",
-      "q": 1,
-      "u": "pz",
-      "casa": "1 costa",
-      "reparto": "Frutta e verdura"
-    },
-    {
-      "id": "cipolla",
-      "nome": "Cipolla bianca",
-      "q": 1,
-      "u": "pz",
-      "reparto": "Frutta e verdura"
-    },
-    {
-      "id": "sale",
-      "nome": "Sale grosso",
-      "q": 10,
-      "u": "g",
-      "casa": "1 cucchiaino abbondante",
-      "reparto": "Dispensa"
-    },
-    {
       "id": "vino",
       "nome": "Vino bianco secco",
       "q": 150,
@@ -94,7 +76,7 @@
     {
       "id": "olio",
       "nome": "Olio extravergine d'oliva",
-      "q": 60,
+      "q": 45,
       "u": "ml",
       "reparto": "Salse e condimenti"
     },
@@ -149,54 +131,6 @@
         "ore": 12,
         "come": "Coperte, in frigo"
       }
-    },
-    {
-      "id": "verdure",
-      "titolo": "Taglia le verdure del brodo",
-      "tipo": "attivo",
-      "durata": 180,
-      "ingredienti": [
-        "carota",
-        "sedano",
-        "cipolla"
-      ],
-      "testo": "Tagliale a pezzi grossi."
-    },
-    {
-      "id": "brodo",
-      "titolo": "Prepara il brodo di crostacei",
-      "tipo": "passivo",
-      "durata": 1800,
-      "avvio": 180,
-      "avvio_testo": "Rosola teste e gusci in pentola con un filo d'olio schiacciandoli, poi aggiungi verdure, sale e 2 litri d'acqua.",
-      "dopo": [
-        "sguscia",
-        "verdure"
-      ],
-      "risorsa": "fornello",
-      "ingredienti": [
-        "olio",
-        "carota",
-        "sedano",
-        "cipolla",
-        "sale"
-      ],
-      "testo": "Fai sobbollire a pentola semicoperta.",
-      "anticipabile": {
-        "ore": 24,
-        "come": "Filtrato, in frigo"
-      }
-    },
-    {
-      "id": "filtra",
-      "titolo": "Filtra il brodo",
-      "tipo": "attivo",
-      "durata": 180,
-      "dopo": [
-        "brodo"
-      ],
-      "risorsa": "fornello",
-      "testo": "Filtralo schiacciando bene i gusci e rimettilo sul fuoco basso per tenerlo caldo."
     },
     {
       "id": "trita",
@@ -260,7 +194,7 @@
       "avvio_testo": "Copri il riso con due mestoli di brodo caldo.",
       "dopo": [
         "tosta",
-        "filtra"
+        "brodo-di-crostacei"
       ],
       "risorsa": "fornello",
       "ingredienti": [

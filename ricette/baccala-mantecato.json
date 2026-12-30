@@ -1,0 +1,115 @@
+{
+  "standard": "ricetta-guidata/0.3",
+  "id": "baccala-mantecato",
+  "titolo": "Baccalà mantecato",
+  "descrizione": "Baccalà cotto nel latte e montato con l'olio fino a diventare una crema.",
+  "porzioni": 7,
+  "tag": [
+    "base"
+  ],
+  "diete": [
+    "pescetariano"
+  ],
+  "allergeni": [
+    "pesce",
+    "latte"
+  ],
+  "kcal": 310,
+  "anticipabile": {
+    "ore": 48,
+    "come": "In frigo in un contenitore chiuso; tiralo fuori mezz'ora prima"
+  },
+  "conservazione": "Si tiene 2 giorni in frigo in un contenitore chiuso; tiralo fuori mezz'ora prima.",
+  "ingredienti": [
+    {
+      "id": "baccala",
+      "nome": "Baccalà ammollato",
+      "q": 500,
+      "u": "g",
+      "reparto": "Carne e pesce"
+    },
+    {
+      "id": "latte",
+      "nome": "Latte",
+      "q": 500,
+      "u": "ml",
+      "reparto": "Latticini e uova"
+    },
+    {
+      "id": "aglio",
+      "nome": "Aglio",
+      "q": 1,
+      "u": "pz",
+      "casa": "1 spicchio",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "olio",
+      "nome": "Olio extravergine d'oliva",
+      "q": 200,
+      "u": "ml",
+      "reparto": "Salse e condimenti"
+    },
+    {
+      "id": "prezzemolo",
+      "nome": "Prezzemolo",
+      "q": 15,
+      "u": "g",
+      "casa": "un ciuffo",
+      "reparto": "Frutta e verdura"
+    }
+  ],
+  "passaggi": [
+    {
+      "id": "lessa",
+      "titolo": "Cuoci il baccalà nel latte",
+      "tipo": "passivo",
+      "durata": 1200,
+      "avvio": 45,
+      "avvio_testo": "Metti il baccalà a pezzi in pentola con il latte e lo spicchio d'aglio e porta a sobbollire.",
+      "risorsa": "fornello",
+      "ingredienti": [
+        "baccala",
+        "latte",
+        "aglio"
+      ],
+      "testo": "Deve sobbollire piano finché si sfalda con la forchetta."
+    },
+    {
+      "id": "spina",
+      "titolo": "Spina e sbriciola il baccalà",
+      "tipo": "attivo",
+      "durata": 600,
+      "dopo": [
+        "lessa"
+      ],
+      "testo": "Scolalo tenendo un po' del latte, togli pelle e spine e sbriciolalo in una ciotola."
+    },
+    {
+      "id": "trita",
+      "titolo": "Trita il prezzemolo",
+      "tipo": "attivo",
+      "durata": 120,
+      "tecnica": "trito",
+      "ingredienti": [
+        "prezzemolo"
+      ],
+      "testo": "Tritalo finemente."
+    },
+    {
+      "id": "manteca",
+      "titolo": "Manteca il baccalà",
+      "tipo": "attivo",
+      "durata": 600,
+      "dopo": [
+        "spina",
+        "trita"
+      ],
+      "ingredienti": [
+        "olio",
+        "prezzemolo"
+      ],
+      "testo": "Sbatti il baccalà con le fruste aggiungendo l'olio a filo, e un goccio del suo latte se serve, finché diventa una crema montata; unisci il prezzemolo."
+    }
+  ]
+}

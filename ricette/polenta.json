@@ -1,0 +1,90 @@
+{
+  "standard": "ricetta-guidata/0.3",
+  "id": "polenta",
+  "titolo": "Polenta",
+  "descrizione": "Polenta di mais a cottura lenta, da servire morbida o da far rassodare e tagliare.",
+  "porzioni": 4,
+  "tag": [
+    "base"
+  ],
+  "diete": [
+    "vegano",
+    "vegetariano"
+  ],
+  "allergeni": [],
+  "kcal": 230,
+  "conservazione": "Rassodata si tiene 2 giorni in frigo, coperta.",
+  "ingredienti": [
+    {
+      "id": "mais",
+      "nome": "Farina di mais per polenta",
+      "q": 250,
+      "u": "g",
+      "casa": "Non istantanea. Per chi è celiaco, con la scritta «senza glutine» in etichetta",
+      "reparto": "Pane e pasta"
+    },
+    {
+      "id": "acqua",
+      "nome": "Acqua",
+      "q": 1000,
+      "u": "ml",
+      "reparto": "Altro"
+    },
+    {
+      "id": "sale-grosso",
+      "nome": "Sale grosso",
+      "q": 10,
+      "u": "g",
+      "reparto": "Dispensa"
+    }
+  ],
+  "passaggi": [
+    {
+      "id": "bollore",
+      "titolo": "Porta a bollore l'acqua della polenta",
+      "tipo": "passivo",
+      "durata": 600,
+      "avvio": 30,
+      "avvio_testo": "Metti l'acqua con il sale grosso in una pentola capiente, sul fuoco vivace.",
+      "risorsa": "fornello",
+      "ingredienti": [
+        "acqua",
+        "sale-grosso"
+      ],
+      "testo": "Deve bollire forte prima di versare la farina."
+    },
+    {
+      "id": "pioggia",
+      "titolo": "Versa la farina a pioggia",
+      "tipo": "attivo",
+      "durata": 180,
+      "dopo": [
+        "bollore"
+      ],
+      "risorsa": "fornello",
+      "ingredienti": [
+        "mais"
+      ],
+      "testo": "Abbassa il fuoco e versa la farina a pioggia mescolando sempre con la frusta, così non fa grumi."
+    },
+    {
+      "id": "cuoci",
+      "titolo": "Cuoci la polenta",
+      "tipo": "passivo",
+      "durata": 2400,
+      "avvio": 30,
+      "avvio_testo": "Copri lasciando uno spiraglio, fuoco al minimo.",
+      "dopo": [
+        "pioggia"
+      ],
+      "risorsa": "fornello",
+      "testo": "Deve restare morbida e staccarsi dalle pareti; se diventa troppo dura aggiungi un mestolo di acqua calda.",
+      "controlli": [
+        {
+          "ogni": 300,
+          "testo": "Mescola la polenta con un cucchiaio di legno"
+        }
+      ]
+    }
+  ]
+}
