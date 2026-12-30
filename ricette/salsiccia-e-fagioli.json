@@ -1,0 +1,178 @@
+{
+  "standard": "ricetta-guidata/0.2",
+  "id": "salsiccia-e-fagioli",
+  "titolo": "Salsiccia e fagioli",
+  "descrizione": "Salsicce rosolate e cannellini cotti insieme nel pomodoro con aglio e salvia, all'uccelletto.",
+  "porzioni": 4,
+  "tag": [
+    "secondo",
+    "carne"
+  ],
+  "diete": [],
+  "kcal": 720,
+  "riscaldabile": {
+    "risorsa": "fornello",
+    "durata": 600
+  },
+  "conservazione": "Si tiene 2 giorni in frigo; si scalda a fuoco basso con un goccio d'acqua.",
+  "ingredienti": [
+    {
+      "id": "salsicce",
+      "nome": "Salsicce di maiale",
+      "q": 600,
+      "u": "g",
+      "casa": "8 salsicce. Controlla l'etichetta: alcune contengono vino, lattosio o glutine",
+      "reparto": "Carne e pesce"
+    },
+    {
+      "id": "fagioli",
+      "nome": "Fagioli cannellini già cotti",
+      "q": 800,
+      "u": "g",
+      "casa": "Sgocciolati; oppure 300 g secchi, ammollati una notte e lessati",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "pomodoro",
+      "nome": "Passata di pomodoro",
+      "q": 300,
+      "u": "g",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "aglio",
+      "nome": "Aglio",
+      "q": 2,
+      "u": "pz",
+      "casa": "2 spicchi",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "salvia",
+      "nome": "Salvia",
+      "q": 6,
+      "u": "pz",
+      "casa": "6 foglie",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "olio",
+      "nome": "Olio extravergine d'oliva",
+      "q": 40,
+      "u": "ml",
+      "reparto": "Salse e condimenti"
+    },
+    {
+      "id": "sale",
+      "nome": "Sale fino",
+      "q": 4,
+      "u": "g",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "pepe",
+      "nome": "Pepe nero",
+      "q": 0,
+      "u": "g",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "peperoncino",
+      "nome": "Peperoncino",
+      "q": 0,
+      "u": "g",
+      "opzionale": true,
+      "reparto": "Dispensa"
+    }
+  ],
+  "passaggi": [
+    {
+      "id": "buca",
+      "titolo": "Buca le salsicce",
+      "tipo": "attivo",
+      "durata": 120,
+      "ingredienti": [
+        "salsicce"
+      ],
+      "testo": "Bucherella le salsicce con una forchetta, così perdono il grasso in cottura e non scoppiano."
+    },
+    {
+      "id": "rosola",
+      "titolo": "Rosola le salsicce",
+      "tipo": "attivo",
+      "durata": 480,
+      "dopo": [
+        "buca"
+      ],
+      "risorsa": "fornello",
+      "testo": "In un tegame largo con un filo d'olio, a fuoco medio, girandole finché sono dorate su tutti i lati. Poi tienile da parte."
+    },
+    {
+      "id": "soffriggi",
+      "titolo": "Soffriggi aglio e salvia",
+      "tipo": "attivo",
+      "durata": 180,
+      "dopo": [
+        "rosola"
+      ],
+      "risorsa": "fornello",
+      "ingredienti": [
+        "olio",
+        "aglio",
+        "salvia",
+        "peperoncino"
+      ],
+      "testo": "Nello stesso tegame aggiungi il resto dell'olio, l'aglio schiacciato e la salvia; un minuto a fuoco basso, senza far bruciare l'aglio."
+    },
+    {
+      "id": "unisci",
+      "titolo": "Unisci pomodoro, fagioli e salsicce",
+      "tipo": "attivo",
+      "durata": 180,
+      "dopo": [
+        "soffriggi"
+      ],
+      "risorsa": "fornello",
+      "ingredienti": [
+        "pomodoro",
+        "fagioli",
+        "sale",
+        "pepe"
+      ],
+      "testo": "Aggiungi la passata, i fagioli sgocciolati e le salsicce; sala, pepa e mescola piano per non rompere i fagioli."
+    },
+    {
+      "id": "cuoci",
+      "titolo": "Cuoci tutto insieme",
+      "tipo": "passivo",
+      "durata": 1200,
+      "avvio": 30,
+      "avvio_testo": "Copri e abbassa il fuoco al minimo.",
+      "dopo": [
+        "unisci"
+      ],
+      "risorsa": "fornello",
+      "testo": "Il sugo deve addensarsi e i fagioli insaporirsi; se asciuga troppo aggiungi un goccio d'acqua calda.",
+      "controlli": [
+        {
+          "ogni": 600,
+          "testo": "Mescola piano e controlla che non attacchi"
+        }
+      ],
+      "anticipabile": {
+        "ore": 48,
+        "come": "In frigo; si scalda a fuoco basso con un goccio d'acqua"
+      }
+    },
+    {
+      "id": "servi",
+      "titolo": "Servi",
+      "tipo": "attivo",
+      "durata": 120,
+      "dopo": [
+        "cuoci"
+      ],
+      "testo": "Togli l'aglio e servi ben caldo, con un filo d'olio a crudo e pane toscano."
+    }
+  ]
+}

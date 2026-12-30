@@ -1,0 +1,353 @@
+{
+  "standard": "ricetta-guidata/0.2",
+  "id": "polenta-pasticciata",
+  "titolo": "Polenta pasticciata",
+  "descrizione": "Strati di polenta morbida, ragù di carne, besciamella e parmigiano, gratinati in forno.",
+  "porzioni": 6,
+  "tag": [
+    "primo",
+    "carne"
+  ],
+  "diete": [],
+  "allergeni": [
+    "glutine",
+    "latte",
+    "sedano",
+    "solfiti"
+  ],
+  "kcal": 650,
+  "riscaldabile": {
+    "risorsa": "forno",
+    "durata": 1200,
+    "temperatura": 180
+  },
+  "conservazione": "Si tiene 2 giorni in frigo, già composta; si scalda in forno coperta con l'alluminio.",
+  "ingredienti": [
+    {
+      "id": "mais",
+      "nome": "Farina di mais per polenta",
+      "q": 350,
+      "u": "g",
+      "casa": "Non istantanea",
+      "reparto": "Pane e pasta"
+    },
+    {
+      "id": "acqua",
+      "nome": "Acqua",
+      "q": 1400,
+      "u": "ml",
+      "reparto": "Altro"
+    },
+    {
+      "id": "sale-grosso",
+      "nome": "Sale grosso",
+      "q": 12,
+      "u": "g",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "macinato",
+      "nome": "Macinato misto di manzo e maiale",
+      "q": 400,
+      "u": "g",
+      "reparto": "Carne e pesce"
+    },
+    {
+      "id": "passata",
+      "nome": "Passata di pomodoro",
+      "q": 500,
+      "u": "g",
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "cipolla",
+      "nome": "Cipolla",
+      "q": 1,
+      "u": "pz",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "carota",
+      "nome": "Carota",
+      "q": 1,
+      "u": "pz",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "sedano",
+      "nome": "Sedano",
+      "q": 1,
+      "u": "pz",
+      "casa": "1 costa",
+      "reparto": "Frutta e verdura"
+    },
+    {
+      "id": "vino",
+      "nome": "Vino rosso",
+      "q": 100,
+      "u": "ml",
+      "reparto": "Salse e condimenti"
+    },
+    {
+      "id": "olio",
+      "nome": "Olio extravergine d'oliva",
+      "q": 40,
+      "u": "ml",
+      "reparto": "Salse e condimenti"
+    },
+    {
+      "id": "burro",
+      "nome": "Burro",
+      "q": 50,
+      "u": "g",
+      "casa": "40 g per la besciamella, il resto per la teglia",
+      "reparto": "Latticini e uova"
+    },
+    {
+      "id": "farina",
+      "nome": "Farina 00",
+      "q": 40,
+      "u": "g",
+      "casa": "Con farina di riso la besciamella è senza glutine",
+      "reparto": "Pane e pasta"
+    },
+    {
+      "id": "latte",
+      "nome": "Latte intero",
+      "q": 500,
+      "u": "ml",
+      "reparto": "Latticini e uova"
+    },
+    {
+      "id": "noce-moscata",
+      "nome": "Noce moscata",
+      "q": 0,
+      "u": "g",
+      "casa": "Una grattugiata",
+      "opzionale": true,
+      "reparto": "Dispensa"
+    },
+    {
+      "id": "parmigiano",
+      "nome": "Parmigiano grattugiato",
+      "q": 80,
+      "u": "g",
+      "reparto": "Latticini e uova"
+    },
+    {
+      "id": "sale",
+      "nome": "Sale fino",
+      "q": 5,
+      "u": "g",
+      "reparto": "Dispensa"
+    }
+  ],
+  "passaggi": [
+    {
+      "id": "trita",
+      "titolo": "Trita cipolla, carota e sedano",
+      "tipo": "attivo",
+      "durata": 480,
+      "tecnica": "trito",
+      "ingredienti": [
+        "cipolla",
+        "carota",
+        "sedano"
+      ],
+      "testo": "Pela cipolla e carota e trita tutto finemente.",
+      "anticipabile": {
+        "ore": 12,
+        "come": "Coperto in frigo"
+      }
+    },
+    {
+      "id": "soffritto",
+      "titolo": "Fai il soffritto",
+      "tipo": "attivo",
+      "durata": 480,
+      "dopo": [
+        "trita"
+      ],
+      "risorsa": "fornello",
+      "ingredienti": [
+        "olio"
+      ],
+      "testo": "In una casseruola scalda l'olio a fuoco medio-basso e fai appassire il trito senza farlo colorire."
+    },
+    {
+      "id": "rosola",
+      "titolo": "Rosola la carne",
+      "tipo": "attivo",
+      "durata": 360,
+      "dopo": [
+        "soffritto"
+      ],
+      "risorsa": "fornello",
+      "ingredienti": [
+        "macinato"
+      ],
+      "testo": "Alza il fuoco, aggiungi il macinato e sgranalo con un cucchiaio di legno finché non è più rosa."
+    },
+    {
+      "id": "sfuma",
+      "titolo": "Sfuma con il vino",
+      "tipo": "attivo",
+      "durata": 120,
+      "dopo": [
+        "rosola"
+      ],
+      "risorsa": "fornello",
+      "tecnica": "deglassare",
+      "ingredienti": [
+        "vino"
+      ],
+      "testo": "Versa il vino e lascialo evaporare, raschiando il fondo."
+    },
+    {
+      "id": "ragu",
+      "titolo": "Cuoci il ragù",
+      "tipo": "passivo",
+      "durata": 3600,
+      "avvio": 60,
+      "avvio_testo": "Aggiungi la passata e un pizzico di sale, copri lasciando uno spiraglio e abbassa il fuoco al minimo.",
+      "dopo": [
+        "sfuma"
+      ],
+      "risorsa": "fornello",
+      "ingredienti": [
+        "passata",
+        "sale"
+      ],
+      "testo": "Deve diventare denso: se resta liquido bagna troppo la polenta.",
+      "controlli": [
+        {
+          "ogni": 900,
+          "testo": "Mescola il ragù"
+        }
+      ],
+      "anticipabile": {
+        "ore": 48,
+        "come": "In frigo, in un contenitore chiuso"
+      }
+    },
+    {
+      "id": "bollore",
+      "titolo": "Porta a bollore l'acqua della polenta",
+      "tipo": "passivo",
+      "durata": 600,
+      "avvio": 30,
+      "avvio_testo": "Metti l'acqua con il sale grosso in una pentola capiente, sul fuoco vivace.",
+      "risorsa": "fornello",
+      "ingredienti": [
+        "acqua",
+        "sale-grosso"
+      ],
+      "testo": "Deve bollire forte prima di versare la farina."
+    },
+    {
+      "id": "pioggia",
+      "titolo": "Versa la farina a pioggia",
+      "tipo": "attivo",
+      "durata": 180,
+      "dopo": [
+        "bollore"
+      ],
+      "risorsa": "fornello",
+      "ingredienti": [
+        "mais"
+      ],
+      "testo": "Abbassa il fuoco e versa la farina a pioggia mescolando sempre con la frusta, così non fa grumi."
+    },
+    {
+      "id": "polenta",
+      "titolo": "Cuoci la polenta",
+      "tipo": "passivo",
+      "durata": 2400,
+      "avvio": 30,
+      "avvio_testo": "Copri lasciando uno spiraglio, fuoco al minimo.",
+      "dopo": [
+        "pioggia"
+      ],
+      "risorsa": "fornello",
+      "testo": "Deve restare morbida e staccarsi dalle pareti; se diventa troppo dura aggiungi un mestolo di acqua calda.",
+      "controlli": [
+        {
+          "ogni": 300,
+          "testo": "Mescola la polenta con un cucchiaio di legno"
+        }
+      ]
+    },
+    {
+      "id": "besciamella",
+      "titolo": "Prepara la besciamella",
+      "tipo": "attivo",
+      "durata": 600,
+      "risorsa": "fornello",
+      "ingredienti": [
+        "burro",
+        "farina",
+        "latte",
+        "noce-moscata"
+      ],
+      "testo": "Sciogli 40 g di burro, aggiungi la farina e mescola un minuto; versa il latte caldo a filo con la frusta e cuoci finché vela il cucchiaio. Sala e aggiungi la noce moscata.",
+      "anticipabile": {
+        "ore": 24,
+        "come": "In frigo, con pellicola a contatto"
+      }
+    },
+    {
+      "id": "preriscalda",
+      "titolo": "Preriscalda il forno",
+      "tipo": "passivo",
+      "durata": 900,
+      "avvio": 10,
+      "avvio_testo": "Accendi il forno a 200 °C, statico.",
+      "risorsa": "forno",
+      "temperatura": 200,
+      "tecnica": "preriscaldare",
+      "testo": "Aspetta che arrivi in temperatura."
+    },
+    {
+      "id": "componi",
+      "titolo": "Componi la pasticciata",
+      "tipo": "attivo",
+      "durata": 600,
+      "dopo": [
+        "ragu",
+        "polenta",
+        "besciamella"
+      ],
+      "ingredienti": [
+        "parmigiano"
+      ],
+      "testo": "Imburra una teglia; alterna strati di polenta, ragù, besciamella e parmigiano, finendo con besciamella e parmigiano."
+    },
+    {
+      "id": "inforna",
+      "titolo": "Inforna la pasticciata",
+      "tipo": "passivo",
+      "durata": 1500,
+      "avvio": 20,
+      "avvio_testo": "Metti la teglia a metà altezza.",
+      "dopo": [
+        "preriscalda",
+        "componi"
+      ],
+      "risorsa": "forno",
+      "temperatura": 200,
+      "testo": "Deve fare la crosticina dorata in superficie."
+    },
+    {
+      "id": "riposa",
+      "titolo": "Fai riposare",
+      "tipo": "passivo",
+      "durata": 600,
+      "avvio": 15,
+      "avvio_testo": "Sforna la teglia.",
+      "dopo": [
+        "inforna"
+      ],
+      "testo": "Dieci minuti fuori dal forno: si compatta e si taglia meglio."
+    }
+  ]
+}
