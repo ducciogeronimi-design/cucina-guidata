@@ -1,6 +1,6 @@
 {
-const FILE = ['ricette/cipolle-caramellate.json', 'ricette/droga-rossa.json', 'ricette/crostini-polenta-baccala.json', 'ricette/risotto-seppie-mazzancolle.json', 'ricette/pesce-al-sale.json', 'ricette/maionese-della-casa.json', 'ricette/verdure-al-forno.json', 'ricette/trippa-alla-fiorentina.json'];
-const COLORI = ['#e8930c', '#ef4a36', '#3b6fe0', '#8a5cf6', '#1f9d66', '#d4a50f', '#e0457b', '#9a5b34'];
+const FILE = ['ricette/cipolle-caramellate.json', 'ricette/droga-rossa.json', 'ricette/crostini-polenta-baccala.json', 'ricette/risotto-seppie-mazzancolle.json', 'ricette/pesce-al-sale.json', 'ricette/maionese-della-casa.json', 'ricette/verdure-al-forno.json', 'ricette/trippa-alla-fiorentina.json', 'ricette/salsiccia-e-fagioli.json', 'ricette/polenta-pasticciata.json'];
+const COLORI = ['#e8930c', '#ef4a36', '#3b6fe0', '#8a5cf6', '#1f9d66', '#d4a50f', '#e0457b', '#9a5b34', '#0f8b8d', '#7a8b1f'];
 const CHIAVE = 'cucina-poc-v1';
 const VISTE = ['ricette', 'menu', 'cucina', 'attrezzi', 'standard'];
 const H = window.claude?.hot;
