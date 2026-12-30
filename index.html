@@ -135,6 +135,16 @@ details{margin-top:10px}summary{cursor:pointer;min-height:40px;display:flex;alig
 .ingr li:first-child{border-top:0}.ingr b{white-space:nowrap;font-variant-numeric:tabular-nums}.ingr small{color:var(--mute);font-size:12px}
 .pass{padding-left:22px;margin:6px 0 0;display:grid;gap:10px;font-size:15px}
 .pass p{margin:4px 0 0;color:var(--mute);font-size:14px}
+.link.inl{display:inline;min-height:0;padding:0;font:inherit;font-weight:600;color:inherit;text-align:left;text-underline-offset:3px}
+.prepl{list-style:none;padding:0;margin:6px 0;display:grid;gap:6px}
+.prepl button{width:100%;display:flex;align-items:center;gap:10px;text-align:left;min-height:54px;padding:8px 12px;background:var(--sur);color:var(--ink);border-radius:6px;font-weight:600}
+.prepl button::before{content:"";flex:none;width:10px;height:10px;border-radius:2px;background:var(--c)}
+.prepl span{flex:1;min-width:0;display:grid}.prepl small{color:var(--mute);font-size:13px;font-weight:500}
+.prepl i{font-style:normal;font-size:22px;line-height:1;color:var(--mute)}
+.ingr li.gr{border-top:0;padding:16px 0 4px;font-weight:800;font-size:15px}.ingr li.gr .link{font-weight:800}.ingr li.gr+li{border-top:0}
+.pass p.serve,.serve{font-size:14px;color:var(--ink);margin:4px 0 0}
+.ant>li>.link{margin-left:39px;min-height:32px;padding-top:0}.det-s>span{text-align:right;font-size:14px;line-height:1.35}
+.torna{justify-self:start;align-self:flex-start;padding:0;min-height:32px;font-weight:700;text-decoration:none;color:var(--mute)}
 .edbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}.edbar button{min-height:40px}
 .ingr li.ied{display:grid;grid-template-columns:minmax(0,1fr) 4.8em 4em 36px;gap:6px;align-items:center;padding:5px 0}
 .ied input,.ied select,#eNote{font:inherit;font-size:15px;color:var(--ink);background:var(--sur);border:0;border-radius:4px;padding:8px;min-width:0;width:100%}
@@ -305,7 +315,7 @@ pre{background:var(--sur);padding:14px;border-radius:8px;font-size:12.5px}
 <main id="main" aria-live="polite"><p class="lead">Carico le ricette…</p></main>
 
 <!-- cambia ?v= a ogni rilascio, così i browser non usano i file vecchi in cache -->
-<script src="plan.js?v=20261230a"></script>
-<script src="app.js?v=20261230a"></script>
+<script src="plan.js?v=20261230b"></script>
+<script src="app.js?v=20261230b"></script>
 </body>
 </html>

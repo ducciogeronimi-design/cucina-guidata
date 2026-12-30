@@ -1,6 +1,7 @@
 {
-const FILE = ['ricette/cipolle-caramellate.json', 'ricette/droga-rossa.json', 'ricette/crostini-polenta-baccala.json', 'ricette/risotto-seppie-mazzancolle.json', 'ricette/pesce-al-sale.json', 'ricette/maionese-della-casa.json', 'ricette/verdure-al-forno.json', 'ricette/trippa-alla-fiorentina.json', 'ricette/salsiccia-e-fagioli.json', 'ricette/polenta-pasticciata.json'];
-const COLORI = ['#e8930c', '#ef4a36', '#3b6fe0', '#8a5cf6', '#1f9d66', '#d4a50f', '#e0457b', '#9a5b34', '#0f8b8d', '#7a8b1f'];
+const FILE = ['ricette/cipolle-caramellate.json', 'ricette/droga-rossa.json', 'ricette/crostini-polenta-baccala.json', 'ricette/risotto-seppie-mazzancolle.json', 'ricette/pesce-al-sale.json', 'ricette/maionese-della-casa.json', 'ricette/verdure-al-forno.json', 'ricette/trippa-alla-fiorentina.json', 'ricette/salsiccia-e-fagioli.json', 'ricette/polenta-pasticciata.json',
+  'ricette/besciamella.json', 'ricette/ragu-di-carne.json', 'ricette/polenta.json', 'ricette/baccala-mantecato.json', 'ricette/brodo-di-crostacei.json'];
+const COLORI = ['#e8930c', '#ef4a36', '#3b6fe0', '#8a5cf6', '#1f9d66', '#d4a50f', '#e0457b', '#9a5b34', '#0f8b8d', '#7a8b1f', '#b0894f', '#b3382c', '#c79a00', '#4f7fa8', '#c8643c'];
 const CHIAVE = 'cucina-poc-v1';
 const VISTE = ['ricette', 'menu', 'cucina', 'attrezzi', 'standard'];
 const H = window.claude?.hot;
@@ -50,12 +51,76 @@ function conModifiche(r) {
   const m = S.mod?.[r.id]; if (!m) return r;
   const c = cacheMod.get(r.id);
   if (c && c.r === r && c.m === m) return c.out;
-  const out = { ...r, ingredienti: Array.isArray(m.ingredienti) ? m.ingredienti : r.ingredienti, note: typeof m.note === 'string' ? m.note : '', modificata: Array.isArray(m.ingredienti), ...('riscaldabile' in m ? { riscaldabile: m.riscaldabile || null } : {}) };
+  // modifiche fatte quando una sotto-ricetta era ancora dentro questa ricetta: non valgono più
+  const valide = Array.isArray(m.ingredienti) && !(r.sottoricette?.length && m.ingredienti.some(i => !r.ingredienti.some(o => o.id === i.id) && !/^mio\d+$/.test(i.id)));
+  const out = { ...r, ingredienti: valide ? m.ingredienti : r.ingredienti, note: typeof m.note === 'string' ? m.note : '', modificata: valide, ...('riscaldabile' in m ? { riscaldabile: m.riscaldabile || null } : {}) };
   cacheMod.set(r.id, { r, m, out }); return out;
 }
 const originale = id => [...LIB.base, ...(S.importate || [])].find(r => r.id === id);
-const ricette = () => [...LIB.base, ...(S.importate || []).filter(r => !LIB.base.some(b => b.id === r.id))].map(conModifiche);
-const ricetta = id => ricette().find(r => r.id === id);
+// ricette come sono scritte (con le modifiche personali), senza le sotto-ricette dentro
+const grezze = () => [...LIB.base, ...(S.importate || []).filter(r => !LIB.base.some(b => b.id === r.id))].map(conModifiche);
+const grezza = id => grezze().find(r => r.id === id);
+// ---------- sotto-ricette ----------
+// Una ricetta può usarne altre: "sottoricette": [{ id, dose, dopo?, forniti? }]. "dose" dice quante
+// volte serve la sotto-ricetta così com'è scritta; "dopo" quali passaggi della ricetta vengono prima;
+// "forniti" gli ingredienti che arrivano già dalla ricetta (i gusci per il brodo). Un passaggio
+// della ricetta aspetta una sotto-ricetta mettendone l'id in "dopo".
+// espandi() le unisce in una ricetta sola, così piano, spesa e guida vedono tutto; "prep" elenca
+// le sotto-ricette e "proprie" conserva ingredienti e passaggi della sola ricetta.
+const cacheEsp = new Map();
+const haSotto = r => Array.isArray(r?.sottoricette) && r.sottoricette.length > 0;
+function espandi(r, trova = grezza, via = []) {
+  if (!haSotto(r)) return r;
+  const subs = r.sottoricette.filter(x => x && x.id !== r.id && !via.includes(x.id))
+    .map(ref => ({ ref, r: trova(ref.id) })).filter(x => x.r).map(x => ({ ref: x.ref, r: espandi(x.r, trova, [...via, r.id]) }));
+  const c = trova === grezza && cacheEsp.get(r.id);
+  if (c && c.r === r && c.subs.length === subs.length && c.subs.every((x, i) => x === subs[i].r)) return c.out;
+  const ingr = [...r.ingredienti], pas = [], ultimi = {}, prep = [];
+  for (const { ref, r: sub } of subs) {
+    const dose = num(ref.dose, 0.01, 100, 1), pre = x => ref.id + '--' + x, forniti = new Set(ref.forniti || []);
+    for (const i of sub.ingredienti) if (!forniti.has(i.id)) { const { casa, ...x } = i; ingr.push({ ...x, id: pre(i.id), q: i.q * dose, ...(casa && dose === 1 ? { casa } : {}), sotto: ref.id, nomeSotto: sub.titolo }); }
+    const citati = new Set(sub.passaggi.flatMap(q => q.dopo || []));
+    ultimi[ref.id] = sub.passaggi.filter(q => !citati.has(q.id)).map(q => pre(q.id));
+    for (const q of sub.passaggi) pas.push({ ...q, id: pre(q.id), sotto: ref.id, nomeSotto: sub.titolo,
+      dopo: q.dopo?.length ? q.dopo.map(pre) : (ref.dopo || []).filter(d => r.passaggi.some(z => z.id === d)),
+      ingredienti: (q.ingredienti || []).filter(i => !forniti.has(i)).map(pre) });
+    prep.push({ id: ref.id, r: sub, dose, forniti, anticipabile: ref.anticipabile || sub.anticipabile || null });
+  }
+  const miei = new Set(r.passaggi.map(q => q.id));
+  for (const q of r.passaggi) pas.push({ ...q, dopo: (q.dopo || []).flatMap(d => ultimi[d] || (miei.has(d) ? [d] : [])) });
+  const out = { ...r, ingredienti: ingr, passaggi: pas, prep, proprie: { ingredienti: r.ingredienti, passaggi: r.passaggi } };
+  if (Array.isArray(r.allergeni)) out.allergeni = [...new Set([...r.allergeni, ...subs.flatMap(x => x.r.allergeni || [])])];
+  if (Array.isArray(r.diete)) out.diete = r.diete.filter(d => !DIETE.includes(d) || subs.every(x => dieteDi(x.r).has(d)));
+  if (trova === grezza) cacheEsp.set(r.id, { r, subs: subs.map(x => x.r), out });
+  return out;
+}
+const ricette = () => grezze().map(r => espandi(r));
+const ricetta = id => { const r = grezza(id); return r && espandi(r); };
+// ricette che usano questa come sotto-ricetta
+const usataIn = id => grezze().filter(r => haSotto(r) && r.sottoricette.some(x => x.id === id));
+// segna come fatta prima tutta una sotto-ricetta
+const chiaveSotto = (rid, sid) => `${rid}:${sid}--*`;
+// Se un passaggio è già stato fatto, lo sono anche quelli che vengono prima.
+function chiudiEsclusi(sel, chiavi) {
+  const out = new Set();
+  for (const { r } of sel) {
+    const per = Object.fromEntries(r.passaggi.map(q => [q.id, q])), st = [];
+    for (const q of r.passaggi) if (chiavi.has(r.id + ':' + q.id) || (q.sotto && chiavi.has(chiaveSotto(r.id, q.sotto)))) st.push(q.id);
+    while (st.length) { const id = st.pop(), k = r.id + ':' + id; if (out.has(k) || !per[id]) continue; out.add(k); st.push(...(per[id].dopo || [])); }
+  }
+  return out;
+}
+// Ricetta da copiare: com'è scritta, senza note personali; se usa sotto-ricette, le porta con sé.
+function daCopiare(id) {
+  const pulita = r => { const { note, modificata, ...x } = r; return x; };
+  const tutte = [], metti = i => { const r = grezza(i); if (!r || tutte.some(x => x.id === i)) return; tutte.push(pulita(r)); (r.sottoricette || []).forEach(x => metti(x.id)); };
+  metti(id); return tutte.length > 1 ? { ricette: tutte } : tutte[0];
+}
+// "Besciamella per Polenta pasticciata", con il rimando alla sotto-ricetta
+const doveTesto = (p, r) => p.nomeSotto ? `${p.nomeSotto} per ${r.titolo}` : r.titolo;
+const linkPrep = (rid, sid, pers, nome) => `<button class="link inl" data-prep="${esc(sid)}" data-in="${esc(rid)}" data-pers="${+pers || ''}">${esc(nome)}</button>`;
+const doveHtml = (p, r, pers) => p.nomeSotto ? `${linkPrep(r.id, p.sotto, pers, p.nomeSotto)} per ${esc(r.titolo)}` : esc(r.titolo);
+
 const colore = id => COLORI[Math.max(0, ricette().findIndex(r => r.id === id)) % COLORI.length];
 // ---------- menu ----------
 // Un menu raccoglie le ricette scelte, con il suo piano, la sua spesa e la sua cottura.
@@ -127,7 +192,7 @@ const TEMPI = [30, 60, 90];
 const MOSTRA = [['speciali', 'Speciali'], ['allergeni', 'Allergeni'], ['attrezzi', 'Attrezzi'], ['calorie', 'Calorie']];
 // calorie per porzione dichiarate nella ricetta (stima); null se mancano
 const kcalDi = r => typeof r.kcal === 'number' && r.kcal > 0 && r.kcal < 10000 ? Math.round(r.kcal) : null;
-const PORTATE_F = [['antipasto', 'Antipasti'], ['primo', 'Primi'], ['secondo', 'Secondi'], ['contorno', 'Contorni'], ['dolce', 'Dolci'], ['altro', 'Altro']];
+const PORTATE_F = [['antipasto', 'Antipasti'], ['primo', 'Primi'], ['secondo', 'Secondi'], ['contorno', 'Contorni'], ['dolce', 'Dolci'], ['altro', 'Basi e salse']];
 // filtri: { diete: [...], allergeni: [...] da escludere, tempo: minuti o 0, portate: [...] }
 const filtri = () => { const f = S.filtri || {}; return { diete: Array.isArray(f.diete) ? f.diete : [], allergeni: Array.isArray(f.allergeni) ? f.allergeni : [], tempo: TEMPI.includes(f.tempo) ? f.tempo : 0, portate: Array.isArray(f.portate) ? f.portate : [] }; };
 const nFiltri = f => f.diete.length + f.allergeni.length + (f.tempo ? 1 : 0) + f.portate.length;
@@ -138,10 +203,10 @@ const passaFiltri = r => {
 };
 
 // ---------- validazione dello standard ----------
-function valida(r) {
+function valida(r, trova = grezza) {
   const err = [];
   if (!r || typeof r !== 'object') return ['Non è un oggetto JSON.'];
-  if (!/^ricetta-guidata\/0\./.test(r.standard || '')) err.push('Manca "standard": "ricetta-guidata/0.1".');
+  if (!/^ricetta-guidata\/0\./.test(r.standard || '')) err.push('Manca "standard": "ricetta-guidata/0.3".');
   for (const c of ['id', 'titolo']) if (typeof r[c] !== 'string' || !r[c]) err.push(`Manca il campo "${c}".`);
   if (typeof r.porzioni !== 'number' || !(r.porzioni > 0)) err.push('"porzioni" deve essere un numero maggiore di zero.');
   if (!Array.isArray(r.ingredienti)) err.push('Manca l\'elenco "ingredienti".');
@@ -151,13 +216,25 @@ function valida(r) {
   if (r.allergeni != null && !(Array.isArray(r.allergeni) && r.allergeni.every(a => ALL_ID.includes(a)))) err.push(`"allergeni" deve essere un elenco con questi valori: ${ALL_ID.join(', ')}.`);
   if (!Array.isArray(r.passaggi) || !r.passaggi.length) { err.push('Manca l\'elenco "passaggi".'); return err; }
   const ids = new Set(r.passaggi.map(p => p.id));
+  if (r.sottoricette != null && !Array.isArray(r.sottoricette)) err.push('"sottoricette" deve essere un elenco.');
+  const sotto = new Set();
+  for (const x of Array.isArray(r.sottoricette) ? r.sottoricette : []) {
+    const n = `Sotto-ricetta "${x?.id || '?'}"`, sub = x?.id && trova(x.id);
+    if (!sub) { err.push(`${n}: non è tra le ricette. Importala insieme a questa.`); continue; }
+    const gira = (y, via) => y.id === r.id || (y.sottoricette || []).some(z => !via.includes(z.id) && trova(z.id) && gira(trova(z.id), [...via, z.id]));
+    if (gira(sub, [sub.id])) err.push(`${n}: le due ricette si richiamano a vicenda.`);
+    if (ids.has(x.id)) err.push(`${n}: un passaggio ha lo stesso id.`);
+    if (x.dose != null && !(typeof x.dose === 'number' && x.dose > 0)) err.push(`${n}: "dose" deve essere un numero maggiore di zero.`);
+    for (const d of x.dopo || []) if (!ids.has(d)) err.push(`${n}: dipende da "${d}", che non esiste.`);
+    sotto.add(x.id);
+  }
   const ingIds = new Set((r.ingredienti || []).map(i => i.id));
   for (const p of r.passaggi) {
     const n = `Passaggio "${p.id || '?'}"`;
     if (!p.id || !p.titolo) err.push(`${n}: servono "id" e "titolo".`);
     if (!['attivo', 'passivo'].includes(p.tipo)) err.push(`${n}: "tipo" deve essere "attivo" o "passivo".`);
     if (typeof p.durata !== 'number' || !(p.durata > 0)) err.push(`${n}: "durata" in secondi è obbligatoria.`);
-    for (const d of p.dopo || []) if (!ids.has(d)) err.push(`${n}: dipende da "${d}", che non esiste.`);
+    for (const d of p.dopo || []) if (!ids.has(d) && !sotto.has(d)) err.push(`${n}: dipende da "${d}", che non esiste.`);
     for (const i of p.ingredienti || []) if (!ingIds.has(i)) err.push(`${n}: usa l'ingrediente "${i}", che non è nell'elenco.`);
     if (p.tecnica != null && !(typeof p.tecnica === 'string' || (Array.isArray(p.tecnica) && p.tecnica.every(t => typeof t === 'string')))) err.push(`${n}: "tecnica" deve essere un id o un elenco di id.`);
     if (p.risorsa && !NOME_ATT[p.risorsa]) err.push(`${n}: la risorsa "${p.risorsa}" non è tra gli attrezzi previsti (${Object.keys(NOME_ATT).join(', ')}).`);
@@ -236,7 +313,7 @@ function impatto(P) {
 
 function calcolaPiano(mn) {
   const sel = conRiscalda(scelteMenu(mn), id => !!mn.riscalda?.[id]);
-  const esclusi = new Set(Object.keys(mn.anticipo || {}).filter(k => mn.anticipo[k]));
+  const esclusi = chiudiEsclusi(sel, new Set(Object.keys(mn.anticipo || {}).filter(k => mn.anticipo[k])));
   const { lista, out, M, L } = pianoPer(sel, esclusi);
   const mani = lista.reduce((a, x) => a + (out[x.k].ce - out[x.k].cs), 0);
   let inizio = Date.now(), avviso = '';
@@ -421,11 +498,15 @@ function filtriHtml() {
   ${attivi.length ? `<div class="chips attivi">${attivi.map(([g, v, nome]) => `<button data-fg="${g}" data-fv="${esc(String(v))}" class="on" aria-label="Togli il filtro ${esc(nome)}">${esc(nome)} <span aria-hidden="true">×</span></button>`).join('')}</div>` : ''}`;
 }
 
+// "Primo", oppure per una base i piatti in cui entra
+const portataDi = r => { const u = corsoDi(r) === 'altro' ? usataIn(r.id) : []; return u.length ? 'Base per ' + u.map(x => x.titolo).join(', ') : corsoDi(r) === 'altro' ? 'Salsa o extra' : CORSI_TUTTI.find(x => x[0] === corsoDi(r))?.[1]; };
+const contaPassi = r => { const n = (r.proprie || r).passaggi.length, m = r.prep?.length || 0; return `${m ? `${m} ${m === 1 ? 'preparazione' : 'preparazioni'} e ` : ''}${n} ${n === 1 ? 'passaggio' : 'passaggi'}`; };
+// righe che portano alle sotto-ricette
+const prepRighe = (r, pers) => r.prep?.length ? `<ul class="prepl">${r.prep.map(q => `<li><button data-prep="${esc(q.id)}" data-in="${esc(r.id)}" data-pers="${+pers || ''}" style="--c:${colore(q.id)}"><span><b>${esc(q.r.titolo)}</b><small>${durata(durataRicetta(q.r))} · ${contaPassi(q.r)}${q.anticipabile ? ` · anche ${esc(q.anticipabile.ore)} h prima` : ''}</small></span><i aria-hidden="true">›</i></button></li>`).join('')}</ul>` : '';
 function vRicette() {
   const tot = durataRicetta;
   const tutte = ricette(), viste = tutte.filter(passaFiltri);
   const nascosteSel = Object.keys(S.sel).filter(id => !viste.some(r => r.id === id)).length;
-  const portataDi = r => CORSI_TUTTI.find(x => x[0] === corsoDi(r))?.[1].replace(/ \(.*\)/, '');
   $('#main').innerHTML = `
   <h1>Ricette</h1>
   <p class="lead">Scegli i piatti e crea un menu: avrai il piano, la spesa e la guida in cucina.</p>
@@ -433,7 +514,7 @@ function vRicette() {
   <div class="mostra" role="group" aria-label="Cosa mostrare nelle schede"><span>Mostra</span>${MOSTRA.map(([k, n]) => `<button data-mostra="${k}" role="switch" aria-checked="${!!S.mostra?.[k]}"><i aria-hidden="true"></i>${n}</button>`).join('')}</div>
   <p class="meta">${viste.length === tutte.length ? `${tutte.length} ricette` : `${viste.length} di ${tutte.length} ricette`}${nascosteSel ? ` · ${nascosteSel} ${nascosteSel === 1 ? 'piatto selezionato è nascosto' : 'piatti selezionati sono nascosti'} dai filtri` : ''}</p>
   ${viste.length ? '' : '<p class="lead">Nessuna ricetta corrisponde a tutti i filtri scelti.</p>'}
-  <div class="grid">${viste.map(r => {
+  ${(() => { const carta = r => {
     const on = !!S.sel[r.id], al = allergeniDi(r), por = S.sel[r.id] || S.porz?.[r.id] || r.porzioni;
     const mo = S.mostra || {}, diete = [...DIETE.filter(d => dieteDi(r).has(d)).slice(0, 1), ...(senza(r, 'glutine') ? ['senza glutine'] : [])], att = serveA(r);
     return `
@@ -449,12 +530,16 @@ function vRicette() {
         ${mo.attrezzi ? `<dt>Attrezzi</dt><dd>${att.length ? att.map(a => S.attrezzi[a] ? esc(NOME_ATT[a]) : `<span class="miss">${esc(NOME_ATT[a])} (non ce l'hai)</span>`).join(', ') : '—'}</dd>` : ''}
       </dl>` : ''}
       ${on ? `<div class="cf"><span>Porzioni</span><div class="por"><button data-por="${esc(r.id)}" data-d="-1" aria-label="Meno porzioni">−</button><b>${por}</b><button data-por="${esc(r.id)}" data-d="1" aria-label="Più porzioni">+</button></div></div>` : ''}
-      <details id="pd-${esc(r.id)}" ${aperti['pd-' + r.id] ? 'open' : ''}><summary><span>${r.passaggi.length} passaggi</span><span>${durata(tot(r))}</span></summary>
-        <ol>${r.passaggi.map(p => `<li>${esc(p.titolo)} · ${durata(p.durata)} ${badge(p)}${p.anticipabile ? ' <span class="b ant">anticipabile</span>' : ''}${tecnicheDi(p, r).map(t => tecnicaHtml(t, false, true)).join('')}</li>`).join('')}</ol>
-        ${S.importate.some(x => x.id === r.id) ? `<button class="link" data-rim="${esc(r.id)}">Rimuovi questa ricetta</button>` : ''}
+      <details id="pd-${esc(r.id)}" ${aperti['pd-' + r.id] ? 'open' : ''}><summary><span>${contaPassi(r)}</span><span>${durata(tot(r))}</span></summary>
+        ${prepRighe(r, por)}
+        <ol>${(r.proprie || r).passaggi.map(p => `<li>${esc(p.titolo)} · ${durata(p.durata)} ${badge(p)}${p.anticipabile ? ' <span class="b ant">anticipabile</span>' : ''}${tecnicheDi(p, r).map(t => tecnicaHtml(t, false, true)).join('')}</li>`).join('')}</ol>
+        ${S.importate.some(x => x.id === r.id) && !usataIn(r.id).length ? `<button class="link" data-rim="${esc(r.id)}">Rimuovi questa ricetta</button>` : ''}
       </details>
-    </article>`; }).join('')}
-  </div>
+    </article>`; };
+    // prima i piatti, poi le preparazioni di base e le salse
+    const piatti = viste.filter(r => corsoDi(r) !== 'altro'), basi = viste.filter(r => corsoDi(r) === 'altro');
+    return `${piatti.length ? `<div class="grid">${piatti.map(carta).join('')}</div>` : ''}
+    ${basi.length ? `<h2>Basi e salse</h2><p class="lead">Preparazioni da usare da sole o dentro altre ricette. Se ne cambi una, cambia in tutti i piatti che la usano.</p><div class="grid">${basi.map(carta).join('')}</div>` : ''}`; })()}
   ${importaHtml()}
   ${barraSelezione()}`;
 }
@@ -504,7 +589,12 @@ const pausaDi = (M, u) => +(M.pause?.[u] ?? PAUSA_DEF);
 
 function pianoHtml(mn, P) {
   if (!P.sel.length) return '<p class="lead">Questo menu non ha piatti: aggiungili dalla scheda <a href="#ricette">Ricette</a>.</p>';
-  const ant = P.sel.flatMap(({ r }) => r.passaggi.filter(p => p.anticipabile).map(p => ({ r, p, k: r.id + ':' + p.id })));
+  // si può fare prima: le sotto-ricette intere e i singoli passaggi anticipabili
+  const ant = P.sel.flatMap(({ r, porzioni, prima }) => [
+    ...(prima ? [] : r.prep || []).filter(q => q.anticipabile).map(q => ({ r, porzioni, prep: q, a: q.anticipabile, k: chiaveSotto(r.id, q.id), fatta: r.passaggi.every(p => p.sotto !== q.id || P.esclusi.has(r.id + ':' + p.id)) })),
+    ...r.passaggi.filter(p => p.anticipabile && !(r.prep || []).some(q => q.id === p.sotto && q.anticipabile)).map(p => ({ r, porzioni, p, a: p.anticipabile, k: r.id + ':' + p.id, fatta: P.esclusi.has(r.id + ':' + p.id) }))
+  ]);
+  const porz = Object.fromEntries(P.sel.map(x => [x.r.id, x.porzioni]));
   const righe = P.lista.map(x => ({ x, o: P.out[x.k] })).sort((a, b) => a.o.s - b.o.s);
   const M = P.M || 1, pc = v => (v / M * 100).toFixed(2) + '%';
   const passo = Math.max(300, Math.ceil(M / 4 / 300) * 300);
@@ -574,9 +664,9 @@ function pianoHtml(mn, P) {
   <h2>Quando serve ogni attrezzo</h2>
   <ul class="quando">${Object.entries(I.C).flatMap(([a, ls]) => ls.flatMap((l, i) => l.blocchi.map(b => ({ a, i, n: ls.length, b })))).sort((x, y) => x.b.s - y.b.s).map(({ a, i, n, b }) => `<li style="--c:${colore(b.rid)}"><time>${ora(P.inizio + b.s * 1000)}–${ora(P.inizio + b.e * 1000)}</time><span><b>${esc(nomeCorsia(a, i, n))}</b> · ${durata(b.e - b.s)}${b.temp ? ' · ' + esc(b.temp) + ' °C' : ''}<small>${esc(ricetta(b.rid)?.titolo)}: ${esc(b.passi.join(', '))}</small></span></li>`).join('')}</ul>
   ${(() => { const pr = P.sel.filter(x => x.prima); return pr.length ? `<h2>Da preparare prima</h2><p class="lead">Questi piatti li cucini quando vuoi prima del pranzo o della cena; il giorno stesso il piano prevede solo di riscaldarli.</p><ul class="ant">${pr.map(x => `<li><span><b>${esc(x.prima.titolo)}</b> · tutta la ricetta, ${durata(durataRicetta(x.prima))}, poi si riscalda ${esc(riscTesto(riscDi(x.prima)))}. <button class="link" data-mrisc="${esc(x.prima.id)}">Falla al momento</button></span></li>`).join('')}</ul>` : ''; })()}
-  ${ant.length ? `<h2>Si può fare prima</h2><ul class="ant">${ant.map(({ r, p, k }) => `<li><label class="tog"><input type="checkbox" data-ant="${esc(k)}" ${mn.anticipo[k] ? 'checked' : ''}> <span><b>${esc(p.titolo)}</b> (${esc(r.titolo)}) · fino a ${esc(p.anticipabile.ore)} h prima, cioè da ${quando(P.inizio - (+p.anticipabile.ore || 0) * 3600000)}. ${esc(p.anticipabile.come || '')}</span></label></li>`).join('')}</ul>` : ''}
+  ${ant.length ? `<h2>Si può fare prima</h2><ul class="ant">${ant.map(({ r, porzioni, prep, p, a, k, fatta }) => `<li><label class="tog"><input type="checkbox" data-ant="${esc(k)}" ${fatta ? 'checked' : ''} ${fatta && !mn.anticipo[k] ? 'disabled' : ''}> <span><b>${esc(prep ? prep.r.titolo : p.titolo)}</b> (${prep ? `tutta la preparazione, ${durata(durataRicetta(prep.r))}, per ${esc(r.titolo)}` : esc(doveTesto(p, r))}) · fino a ${esc(a.ore)} h prima, cioè da ${quando(P.inizio - (+a.ore || 0) * 3600000)}. ${esc(a.come || '')}</span></label>${prep ? ` ${linkPrep(r.id, prep.id, porzioni, 'Apri la ricetta')}` : ''}</li>`).join('')}</ul>` : ''}
   <h2>Cosa fai e quando${giorno(P.inizio) ? ' (' + giorno(P.inizio) + ')' : ''}</h2>
-  <ol class="seq">${righe.map(({ x, o }) => `<li style="--c:${colore(x.r.id)}"><time>${ora(P.inizio + o.s * 1000)}</time><span><b>${esc(x.p.titolo)}</b> · ${esc(x.r.titolo)} · ${durata(x.dur)} ${badge(x.p)}${tecnicheDi(x.p, x.r).map(t => tecnicaHtml(t, false, true)).join('')}</span></li>`).join('')}</ol>
+  <ol class="seq">${righe.map(({ x, o }) => `<li style="--c:${colore(x.r.id)}"><time>${ora(P.inizio + o.s * 1000)}</time><span><b>${esc(x.p.titolo)}</b> · ${doveHtml(x.p, x.r, porz[x.r.id])} · ${durata(x.dur)} ${badge(x.p)}${tecnicheDi(x.p, x.r).map(t => tecnicaHtml(t, false, true)).join('')}</span></li>`).join('')}</ol>
   ${(() => { const usate = [...new Map(P.lista.flatMap(x => tecnicheDi(x.p, x.r).map(tecnica)).filter(Boolean).map(t => [t.id, t])).values()]; return usate.length ? `<h2>Tecniche di questo menu</h2><p class="lead">Da ripassare prima di iniziare: tocca il link per la fonte.</p><ul class="tecl">${usate.map(t => `<li><b>${esc(t.nome)}</b>${t.stato === 'bozza' ? ' <span class="b ant">da verificare</span>' : ''}<small>${esc(t.attrezzo || '')}</small>${fonteHtml(t) || '<p class="src">Fonte non ancora indicata.</p>'}</li>`).join('')}</ul>` : ''; })()}
 `;
 }
@@ -584,25 +674,22 @@ function pianoHtml(mn, P) {
 function vociSpesa(M) {
   const voci = {};
   for (const { r, porzioni } of scelteMenu(M)) for (const i of r.ingredienti) {
+    if (/^acqua$/i.test(i.nome)) continue; // l'acqua non si compra
     const k = (i.nome + '|' + i.u).toLowerCase();
     const v = voci[k] ||= { nome: i.nome, u: i.u, q: 0, reparto: i.reparto || 'Altro', ricette: [], opz: true, k };
-    v.q += i.q * porzioni / r.porzioni; v.ricette.push(r.titolo); v.opz = v.opz && !!i.opzionale;
+    v.q += i.q * porzioni / r.porzioni; v.opz = v.opz && !!i.opzionale;
+    const da = doveTesto(i, r); if (!v.ricette.includes(da)) v.ricette.push(da);
   }
   return voci;
 }
 function spesaHtml(M) {
   const sel = scelteMenu(M);
   if (!sel.length) return '<p class="lead">Questo menu non ha piatti: aggiungili dalla scheda <a href="#ricette">Ricette</a>.</p>';
-  const voci = {};
-  for (const { r, porzioni } of sel) for (const i of r.ingredienti) {
-    const k = (i.nome + '|' + i.u).toLowerCase();
-    const v = voci[k] ||= { nome: i.nome, u: i.u, q: 0, reparto: i.reparto || 'Altro', ricette: [], opz: true, k };
-    v.q += i.q * porzioni / r.porzioni; v.ricette.push(r.titolo); v.opz = v.opz && !!i.opzionale;
-  }
+  const voci = vociSpesa(M);
   const rep = {}; Object.values(voci).forEach(v => (rep[v.reparto] ||= []).push(v));
   return `
   <p class="lead">Quantità già sommate per ${sel.map(x => esc(x.r.titolo) + ' (' + x.porzioni + ')').join(' e ')}. Spunta quello che hai già in casa.</p>
-  ${Object.entries(rep).map(([n, vs]) => `<h2>${esc(n)}</h2><ul class="spesa">${vs.map(v => `<li class="${M.spesaOk[v.k] ? 'ok' : ''}"><label class="tog"><input type="checkbox" data-sp="${esc(v.k)}" ${M.spesaOk[v.k] ? 'checked' : ''}><span><b>${esc(v.nome)}</b>${v.opz ? ' (facoltativo)' : ''}<small>${v.ricette.map(esc).join(', ')}</small></span></label><em>${qta(v.q, v.u)}</em></li>`).join('')}</ul>`).join('')}
+  ${Object.entries(rep).map(([n, vs]) => `<h2>${esc(n)}</h2><ul class="spesa">${vs.map(v => `<li class="${M.spesaOk[v.k] ? 'ok' : ''}"><label class="tog"><input type="checkbox" data-sp="${esc(v.k)}" ${M.spesaOk[v.k] ? 'checked' : ''}><span><b>${esc(v.nome)}</b>${v.opz ? ' (facoltativo)' : ''}<small>${v.ricette.map(esc).join(', ')}</small></span></label><em>${v.q > 0 ? qta(v.q, v.u) : 'q.b.'}</em></li>`).join('')}</ul>`).join('')}
   <button class="pri" id="copia">Copia la lista da comprare</button> <span id="copMsg" role="status"></span>
   <textarea id="copTxt" class="hid" readonly></textarea>`;
 }
@@ -685,7 +772,7 @@ async function locandinaProgramma(M) {
   // passaggi e uscite delle portate, in ordine di tempo (a parità d'ora prima il passaggio)
   const righe = [...P.lista.map(z => ({ z, o: P.out[z.k], t: P.out[z.k].s, n: 0 })), ...(P.uscite.length > 1 || P.uscite.length && P.lista.length ? P.uscite.map(u => ({ u, t: u.s, n: 1 })) : [])].sort((a, b) => a.t - b.t || a.n - b.n);
   const ant = [...scelteMenu(M).filter(({ r }) => M.riscalda?.[r.id] && riscDi(r)).map(({ r }) => ({ r, p: { titolo: 'Tutta la ricetta, da riscaldare' } })),
-    ...scelteMenu(M).filter(({ r }) => !(M.riscalda?.[r.id] && riscDi(r))).flatMap(({ r }) => r.passaggi.filter(p => M.anticipo?.[r.id + ':' + p.id]).map(p => ({ r, p })))];
+    ...scelteMenu(M).filter(({ r }) => !(M.riscalda?.[r.id] && riscDi(r))).flatMap(({ r }) => [...(r.prep || []).filter(q => M.anticipo?.[chiaveSotto(r.id, q.id)]).map(q => ({ r, p: { titolo: q.r.titolo } })), ...r.passaggi.filter(p => M.anticipo?.[r.id + ':' + p.id]).map(p => ({ r, p }))])];
   const W = 1080, pad = 80, rh = 66, testa = 370, hAnt = ant.length ? 90 + ant.length * 50 : 0;
   const H = testa + hAnt + 90 + righe.length * rh + 120;
   const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
@@ -723,7 +810,7 @@ async function locandinaProgramma(M) {
     // a destra: piatto (accorciato) e durata, allineati al margine
     x.font = FNT(400, 22); x.fillStyle = '#6b6b70';
     const dur = ' · ' + durata(z.dur), dx = W - pad;
-    const nome = taglia(x, z.r.titolo, 310 - x.measureText(dur).width);
+    const nome = taglia(x, z.p.nomeSotto || z.r.titolo, 310 - x.measureText(dur).width);
     x.textAlign = 'right'; x.fillText(nome + dur, dx, y); x.textAlign = 'left';
     x.font = FNT(600, 28); x.fillStyle = '#151515';
     x.fillText(taglia(x, z.p.titolo, dx - 330 - (pad + 150)), pad + 150, y);
@@ -765,25 +852,44 @@ function apriRicetta(id) {
   const r = ricetta(id); if (!r) return;
   dettaglio = { id, ultimoFuoco: document.activeElement, modifica: false };
   disegnaDettaglio(true);
+  $('#dettaglio').scrollTop = 0;
+}
+// Apre una sotto-ricetta con le dosi che servono alla ricetta "rid" per "pers" persone.
+// "prec" è la scheda da cui si arriva: «Torna a…» la riapre dov'era.
+function apriPrep(rid, sid, pers) {
+  const madre = ricetta(rid); if (!madre || !ricetta(sid)) return;
+  const prec = dettaglio && !dettaglio.proposta && dettaglio.id === rid ? { ...dettaglio, scorri: $('#dettaglio')?.scrollTop || 0, modifica: false } : null;
+  dettaglio = { id: sid, per: { id: rid, pers: pers || porzDi(madre) }, prec, ultimoFuoco: dettaglio?.ultimoFuoco || document.activeElement, modifica: false };
+  disegnaDettaglio(true);
+  $('#dettaglio').scrollTop = 0;
+}
+function tornaMadre() {
+  const { prec, per, ultimoFuoco } = dettaglio;
+  if (!prec) { dettaglio = { id: per.id, ultimoFuoco, modifica: false }; disegnaDettaglio(true); $('#dettaglio').scrollTop = 0; return; }
+  dettaglio = prec; disegnaDettaglio(true); $('#dettaglio').scrollTop = prec.scorri;
 }
 function chiudiRicetta() {
   const ov = $('#dettaglio'); if (ov) ov.remove();
   document.body.style.overflow = '';
   const f = dettaglio?.ultimoFuoco; dettaglio = null;
-  vRicette(); try { f?.focus?.(); } catch (e) { }
+  mostra(); try { f?.isConnected && f.focus?.(); } catch (e) { }
 }
 function disegnaDettaglio(primo) {
   // pro: una ricetta importata ancora da confermare (non è salvata)
-  const pro = dettaglio?.proposta || null;
-  const r = pro || ricetta(dettaglio?.id); if (!r) return;
-  const pers = pro ? (dettaglio.pers || r.porzioni) : porzDi(r), on = !pro && !!S.sel[r.id], al = allergeniDi(r), att = serveA(r);
-  const errori = pro ? valida(r) : [];
+  const pro = dettaglio?.proposta || null, trovaPro = id => (dettaglio.extra || []).find(x => x.id === id) || grezza(id);
+  const r = pro ? espandi(pro, trovaPro) : ricetta(dettaglio?.id); if (!r) return;
+  // madre: la ricetta da cui si è aperta questa sotto-ricetta; le dosi sono quelle che servono a lei
+  const madre = dettaglio.per ? ricetta(dettaglio.per.id) : null, inPrep = madre?.prep?.find(q => q.id === r.id);
+  const pers = inPrep ? dettaglio.per.pers / madre.porzioni * inPrep.dose * r.porzioni : pro ? (dettaglio.pers || r.porzioni) : porzDi(r), on = !pro && !!S.sel[r.id], al = allergeniDi(r), att = serveA(r);
+  const errori = pro ? [...valida(pro, trovaPro), ...(dettaglio.extra || []).flatMap(x => valida(x, trovaPro).map(e => `${x.titolo}: ${e}`))] : [];
   const diete = [...DIETE.filter(d => dieteDi(r).has(d)).slice(0, 1), ...(senza(r, 'glutine') ? ['senza glutine'] : [])];
-  const portata = CORSI_TUTTI.find(x => x[0] === corsoDi(r))?.[1].replace(/ \(.*\)/, '');
+  const mie = r.proprie || r, perChi = inPrep ? `${madre.titolo}${Number.isInteger(dettaglio.per.pers) ? `, ${dettaglio.per.pers} ${dettaglio.per.pers === 1 ? 'persona' : 'persone'}` : ''}` : '';
+  const rigaIng = i => `<li><span>${esc(i.nome)}${i.opzionale ? ' <small>facoltativo</small>' : ''}${inPrep?.forniti.has(i.id) ? ' <small>arriva dalla ricetta</small>' : ''}</span><b>${typeof i.q === 'number' && i.q > 0 ? qta(i.q * pers / r.porzioni, i.u || '') : 'q.b.'}</b></li>`;
+  const passoHtml = p => { const serve = (r.prep || []).filter(q => !pro && (p.dopo || []).includes(q.id)); return `<li><div><b>${esc(p.titolo)}</b> <span class="meta">· ${durata(p.durata)}</span> ${badge(p)}${p.anticipabile ? ' <span class="b ant">anticipabile</span>' : ''}</div>${p.testo ? `<p>${esc(p.testo)}</p>` : ''}${serve.length ? `<p class="serve">Servono: ${serve.map(q => linkPrep(r.id, q.id, pers, q.r.titolo)).join(', ')}</p>` : ''}${tecnicheDi(p, r).map(t => tecnicaHtml(t, false, true)).join('')}</li>`; };
   const mod = !pro && !!dettaglio.modifica;
   const ingr = mod
-    ? r.ingredienti.map((i, k) => `<li class="ied"><input data-ei="${k}" data-f="nome" value="${esc(i.nome)}" maxlength="60" aria-label="Ingrediente"><input data-ei="${k}" data-f="q" type="number" inputmode="decimal" min="0" step="any" value="${typeof i.q === 'number' ? Math.round(i.q * pers / r.porzioni * 10) / 10 : ''}" aria-label="Quantità per ${pers}"><select data-ei="${k}" data-f="u" aria-label="Unità">${['g', 'ml', 'pz'].map(u => `<option ${i.u === u ? 'selected' : ''}>${u}</option>`).join('')}</select><button data-edel="${k}" aria-label="Togli ${esc(i.nome)}">×</button></li>`).join('')
-    : r.ingredienti.map(i => `<li><span>${esc(i.nome)}${i.opzionale ? ' <small>facoltativo</small>' : ''}</span><b>${typeof i.q === 'number' && i.q > 0 ? qta(i.q * pers / r.porzioni, i.u || '') : 'q.b.'}</b></li>`).join('');
+    ? mie.ingredienti.map((i, k) => `<li class="ied"><input data-ei="${k}" data-f="nome" value="${esc(i.nome)}" maxlength="60" aria-label="Ingrediente"><input data-ei="${k}" data-f="q" type="number" inputmode="decimal" min="0" step="any" value="${typeof i.q === 'number' ? Math.round(i.q * pers / r.porzioni * 10) / 10 : ''}" aria-label="Quantità"><select data-ei="${k}" data-f="u" aria-label="Unità">${['g', 'ml', 'pz'].map(u => `<option ${i.u === u ? 'selected' : ''}>${u}</option>`).join('')}</select><button data-edel="${k}" aria-label="Togli ${esc(i.nome)}">×</button></li>`).join('')
+    : [...mie.ingredienti.map(i => rigaIng(i)), ...(r.prep || []).flatMap(q => [`<li class="gr">${pro ? `<b>${esc(q.r.titolo)}</b>` : `<button class="link inl" data-prep="${esc(q.id)}" data-in="${esc(r.id)}" data-pers="${pers}">${esc(q.r.titolo)} ›</button>`}</li>`, ...r.ingredienti.filter(i => i.sotto === q.id).map(i => rigaIng(i))])].join('');
   let ov = $('#dettaglio');
   // un campo che perde il fuoco mentre si ridisegna non deve far ripartire il disegno
   if (ov) ov.querySelectorAll('[data-ei]').forEach(el => { el.onchange = null; });
@@ -791,31 +897,35 @@ function disegnaDettaglio(primo) {
   ov.setAttribute('aria-label', r.titolo);
   ov.innerHTML = `<div class="ov-in det" style="--c:${colore(r.id)}">
     ${pro ? `<p class="probanner">Ricetta importata${dettaglio.da ? ' ' + esc(dettaglio.da) : ''}: controlla e conferma.${dettaglio.stima ? ' Tipo e durata dei passaggi sono stimati.' : ''}</p>` : ''}
-    <div class="det-h"><div><h2>${esc(r.titolo)}</h2><p class="meta">${esc(portata)} · ${durata(durataRicetta(r))} · ${r.passaggi.length} passaggi</p></div><button class="det-x" id="detChiudi" aria-label="Chiudi">×</button></div>
+    ${inPrep ? `<button class="link torna" id="detTorna">‹ ${esc(madre.titolo)}</button>` : ''}
+    <div class="det-h"><div><h2>${esc(r.titolo)}</h2><p class="meta">${esc(portataDi(r))} · ${durata(durataRicetta(r))} · ${contaPassi(r)}</p></div><button class="det-x" id="detChiudi" aria-label="Chiudi">×</button></div>
     ${r.descrizione ? `<p>${esc(r.descrizione)}</p>` : ''}
     <dl class="info">
       <dt>Speciali</dt><dd>${diete.length ? diete.map(esc).join(', ') : '—'}</dd>
       <dt>Allergeni</dt><dd>${al ? (al.size ? ALLERGENI.filter(([a]) => al.has(a)).map(([, n]) => esc(n)).join(', ') : 'nessuno') : 'non indicati'}</dd>
-      <dt>Calorie</dt><dd>${kcalDi(r) ? `circa ${kcalDi(r)} kcal a porzione · ${Math.round(kcalDi(r) * pers / 10) * 10} kcal in tutto per ${pers}` : 'non indicate'}</dd>
+      <dt>Calorie</dt><dd>${kcalDi(r) ? `circa ${kcalDi(r)} kcal a porzione${inPrep ? '' : ` · ${Math.round(kcalDi(r) * pers / 10) * 10} kcal in tutto per ${pers}`}` : 'non indicate'}</dd>
       <dt>Attrezzi</dt><dd>${att.length ? att.map(a => S.attrezzi[a] ? esc(NOME_ATT[a]) : `<span class="miss">${esc(NOME_ATT[a])} (non ce l'hai)</span>`).join(', ') : '—'}</dd>
       <dt>Riscaldabile</dt><dd>${riscDi(r) ? 'sì, ' + esc(riscTesto(riscDi(r))) : 'no'}</dd>
     </dl>
-    <section><div class="det-s"><h3>Ingredienti</h3><div class="por" aria-label="Persone"><button data-detp="-1" aria-label="Una persona in meno">−</button><b>${pers}</b><button data-detp="1" aria-label="Una persona in più">+</button><span>${pers === 1 ? 'persona' : 'persone'}</span></div></div>
+    <section><div class="det-s"><h3>Ingredienti</h3>${inPrep ? `<span class="meta">dosi per ${esc(perChi)}</span></div>` : `<div class="por" aria-label="Persone"><button data-detp="-1" aria-label="Una persona in meno">−</button><b>${pers}</b><button data-detp="1" aria-label="Una persona in più">+</button><span>${pers === 1 ? 'persona' : 'persone'}</span></div></div>`}
       <ul class="ingr">${ingr}</ul>
-      ${mod ? `<div class="edbar"><button id="eAdd">+ Aggiungi ingrediente</button><button id="eFine" class="pri">Fatto</button></div><p class="meta">Le quantità che scrivi sono per ${pers} ${pers === 1 ? 'persona' : 'persone'}.</p>`
+      ${mod ? `<div class="edbar"><button id="eAdd">+ Aggiungi ingrediente</button><button id="eFine" class="pri">Fatto</button></div><p class="meta">Le quantità che scrivi sono per ${inPrep ? esc(perChi) : `${pers} ${pers === 1 ? 'persona' : 'persone'}`}.${r.prep ? ` Per cambiare ${r.prep.map(q => esc(q.r.titolo)).join(', ')} apri la loro ricetta.` : ''}${usataIn(r.id).length ? ` La modifica vale in tutti i piatti che usano questa base: ${usataIn(r.id).map(x => esc(x.titolo)).join(', ')}.` : ''}</p>`
         : pro ? '' : `<div class="edbar"><button id="eMod">Modifica ingredienti</button>${r.modificata ? '<button id="eRip" class="link">Ripristina l\'originale</button>' : ''}</div>`}
       ${r.modificata && !mod ? '<p class="meta">Ingredienti modificati da te: valgono anche per spesa e guida in cucina.</p>' : ''}
-      ${pers !== r.porzioni && !mod ? `<p class="meta">La ricetta è per ${r.porzioni}: le quantità sono ricalcolate.</p>` : ''}</section>
-    ${pro ? '' : `<section><h3>Prepararla prima</h3><div class="riscbox">
+      ${pers !== r.porzioni && !mod && !inPrep ? `<p class="meta">La ricetta è per ${r.porzioni}: le quantità sono ricalcolate.</p>` : ''}</section>
+    ${!inPrep && !pro && usataIn(r.id).length ? `<section><h3>Usata in</h3><p class="serve">${usataIn(r.id).map(x => `<button class="link inl" data-apri="${esc(x.id)}">${esc(x.titolo)}</button>`).join(', ')}</p></section>` : ''}
+    ${r.prep && !pro ? `<section><h3>Preparazioni</h3>${prepRighe(r, pers)}</section>` : ''}
+    ${pro || inPrep ? '' : `<section><h3>Prepararla prima</h3><div class="riscbox">
       <button class="sw1" id="eRisc" role="switch" aria-checked="${!!riscDi(r)}"><i aria-hidden="true"></i>Si può preparare prima e riscaldare</button>
       ${riscDi(r) ? `<div class="riscopt"><select id="eRiscR" aria-label="Come si riscalda">${Object.entries(RISC).map(([k, n]) => `<option value="${k}" ${riscDi(r).risorsa === k ? 'selected' : ''}>${n.charAt(0).toUpperCase() + n.slice(1)}</option>`).join('')}</select>
         <div class="por" aria-label="Minuti per riscaldare"><button id="eRiscM" aria-label="5 minuti in meno">−</button><b>${Math.round(riscDi(r).durata / 60)} min</b><button id="eRiscP" aria-label="5 minuti in più">+</button></div></div>` : ''}
       <p class="meta">Nel menu potrai scegliere «Falla prima»: la cucini quando vuoi e il giorno stesso il piano prevede solo di riscaldarla.</p></div></section>`}
     ${pro ? '' : `<section><h3>Le tue note</h3><textarea id="eNote" rows="3" maxlength="2000" placeholder="Es. meno sale, usare la pentola grande, piaciuta molto…">${esc(r.note || '')}</textarea></section>`}
-    <section><h3>Passaggi</h3><ol class="pass">${r.passaggi.map(p => `<li><div><b>${esc(p.titolo)}</b> <span class="meta">· ${durata(p.durata)}</span> ${badge(p)}${p.anticipabile ? ' <span class="b ant">anticipabile</span>' : ''}</div>${p.testo ? `<p>${esc(p.testo)}</p>` : ''}${tecnicheDi(p, r).map(t => tecnicaHtml(t, false, true)).join('')}</li>`).join('')}</ol></section>
+    ${pro && r.prep ? r.prep.map(q => `<section><h3>${esc(q.r.titolo)}</h3><ol class="pass">${r.passaggi.filter(p => p.sotto === q.id).map(passoHtml).join('')}</ol></section>`).join('') : ''}
+    <section><h3>Passaggi</h3><ol class="pass">${mie.passaggi.map(passoHtml).join('')}</ol></section>
     ${r.fonte ? `<p class="meta">Fonte: ${urlSicuro(r.fonte.url || r.fonte) ? `<a href="${esc(r.fonte.url || r.fonte)}" target="_blank" rel="noopener noreferrer">${esc(r.fonte.titolo || r.fonte.url || r.fonte)}</a>` : esc(r.fonte.titolo || String(r.fonte))}</p>` : ''}
     ${pro ? `<div class="det-f">${errori.length ? `<p class="warn">Questa ricetta non si può ancora aggiungere: ${errori.map(esc).join(' ')}</p>` : ''}<div class="det-fb"><button class="pri" id="proOk" ${errori.length ? 'disabled' : ''}>Aggiungi alle ricette</button><button id="proNo">Scarta</button></div></div>`
-      : `<div class="det-f"><div class="det-fb"><button class="${on ? '' : 'pri'}" id="detSel">${on ? '✓ Selezionata · togli' : 'Seleziona per il menu'}</button><a class="btnlink wa" href="https://wa.me/?text=${encodeURIComponent(testoCondivisione(r, pers))}" target="_blank" rel="noopener noreferrer">WhatsApp</a></div></div>`}
+      : `<div class="det-f"><div class="det-fb">${inPrep ? `<button class="pri" id="detTorna2">Torna a ${esc(madre.titolo)}</button>` : `<button class="${on ? '' : 'pri'}" id="detSel">${on ? '✓ Selezionata · togli' : 'Seleziona per il menu'}</button>`}<a class="btnlink wa" href="https://wa.me/?text=${encodeURIComponent(testoCondivisione(r, pers, perChi))}" target="_blank" rel="noopener noreferrer">WhatsApp</a></div></div>`}
   </div>`;
   ov.onclick = e => { if (e.target === ov) chiudiRicetta(); };
   $('#detChiudi').onclick = chiudiRicetta;
@@ -826,13 +936,14 @@ function disegnaDettaglio(primo) {
     if (primo) $('#detChiudi').focus();
     return;
   }
-  $('#detSel').onclick = () => { if (S.sel[r.id]) delete S.sel[r.id]; else S.sel[r.id] = porzDi(r); salva(); disegnaDettaglio(); };
+  for (const b of ['#detTorna', '#detTorna2']) if ($(b)) $(b).onclick = tornaMadre;
+  if ($('#detSel')) $('#detSel').onclick = () => { if (S.sel[r.id]) delete S.sel[r.id]; else S.sel[r.id] = porzDi(r); salva(); disegnaDettaglio(); };
   ov.querySelectorAll('[data-detp]').forEach(b => b.onclick = () => {
     const n = Math.max(1, Math.min(99, pers + +b.dataset.detp));
     if (S.sel[r.id]) S.sel[r.id] = n; S.porz = { ...(S.porz || {}), [r.id]: n }; salva(); disegnaDettaglio();
   });
   // modifica degli ingredienti: si salva a ogni cambio, sopra la ricetta originale
-  const ingMod = () => (S.mod?.[r.id]?.ingredienti || r.ingredienti).map(i => ({ ...i }));
+  const ingMod = () => (grezza(r.id).ingredienti).map(i => ({ ...i }));
   const salvaMod = patch => { S.mod = { ...(S.mod || {}), [r.id]: { ...(S.mod?.[r.id] || {}), ...patch } }; salva(); };
   $('#eMod') && ($('#eMod').onclick = () => { dettaglio.modifica = true; disegnaDettaglio(); });
   $('#eFine') && ($('#eFine').onclick = () => { dettaglio.modifica = false; disegnaDettaglio(); });
@@ -849,8 +960,8 @@ function disegnaDettaglio(primo) {
   });
   $('#eNote').oninput = e => salvaMod({ note: e.target.value.slice(0, 2000) });
   // preparabile prima e riscaldabile: si salva sopra la ricetta (false = "no", anche se l'originale dice sì)
-  const rx = riscDi(r);
-  $('#eRisc').onclick = () => { salvaMod({ riscaldabile: rx ? false : (riscDi(originale(r.id)) || { risorsa: 'forno', durata: 600, temperatura: 180 }) }); disegnaDettaglio(); };
+  const rx = !inPrep && riscDi(r);
+  if (!inPrep) $('#eRisc').onclick = () => { salvaMod({ riscaldabile: rx ? false : (riscDi(originale(r.id)) || { risorsa: 'forno', durata: 600, temperatura: 180 }) }); disegnaDettaglio(); };
   if (rx) {
     $('#eRiscR').onchange = e => { const v = { ...rx, risorsa: e.target.value }; if (v.risorsa === 'forno') v.temperatura = rx.temperatura || 180; else delete v.temperatura; salvaMod({ riscaldabile: v }); disegnaDettaglio(); };
     $('#eRiscM').onclick = () => { salvaMod({ riscaldabile: { ...rx, durata: Math.max(300, rx.durata - 300) } }); disegnaDettaglio(); };
@@ -955,13 +1066,15 @@ function vStandard() {
     ['ingredienti', 'Gli id degli ingredienti usati: la guida mostra le quantità per le porzioni scelte.']
   ];
   $('#main').innerHTML = `
-  <h1>Lo standard ricetta-guidata/0.2</h1>
+  <h1>Lo standard ricetta-guidata/0.3</h1>
   <p class="lead">Ogni ricetta si può scambiare con <a href="https://schema.org/Recipe" target="_blank" rel="noopener noreferrer">schema.org/Recipe</a>, il formato che usano i siti di ricette e i motori di ricerca. «Copia come schema.org» produce un JSON-LD valido: titolo → <code>name</code>, porzioni → <code>recipeYield</code>, ingredienti → <code>recipeIngredient</code>, passaggi → <code>recipeInstructions</code> (HowToStep), durata → <code>totalTime</code>, portata → <code>recipeCategory</code>, diete → <code>suitableForDiet</code>, calorie → <code>nutrition.calories</code>, attrezzi → <code>tool</code>, fonte → <code>isBasedOn</code>. I dati che schema.org non prevede (tipo attivo o passivo, dipendenze, attrezzo occupato, tecniche) viaggiano nella proprietà <code>ricettaGuidata</code>, così all'importazione non si perde nulla. All'inverso, una ricetta schema.org qualsiasi si importa: tipo e durata dei passaggi vengono stimati e vanno controllati.</p>
   <p class="lead">Ingredienti in <code>g</code>, <code>ml</code> o <code>pz</code>; durate in secondi. A livello di ricetta, oltre a titolo, porzioni e ingredienti, c'è <code>diete</code>: un elenco con "vegano", "vegetariano", "pescetariano" (vegano vale anche come vegetariano, vegetariano come pescetariano), e <code>allergeni</code>: l'elenco dei 14 allergeni di legge presenti (${ALL_ID.map(a => '"' + a + '"').join(', ')}). Un elenco vuoto vuol dire «nessuno». C'è <code>riscaldabile</code>, se tutta la ricetta si può preparare prima e riscaldare: <code>{"risorsa": "forno", "durata": 600, "temperatura": 180}</code> (risorsa forno, fornello o microonde). C'è anche <code>kcal</code>: le calorie stimate per porzione, contando solo quello che si mangia (non il sale della crosta, non il latte scartato). Si dichiarano a mano, perché dagli ingredienti non si può dedurre con sicurezza.</p>
   <p class="lead">Ogni ricetta è un file JSON. Il testo resta leggibile, ma ogni passaggio dice anche al programma se tiene occupate le mani, quanto dura, da cosa dipende e quale tecnica usa.</p>
+  <h2>Sotto-ricette</h2>
+  <p class="lead">Quando un piatto è fatto di più preparazioni (la besciamella nella polenta pasticciata), ognuna è una ricetta a sé e il piatto la richiama: <code>"sottoricette": [{"id": "besciamella", "dose": 1}]</code>. <code>dose</code> dice quante volte serve la ricetta così com'è scritta. Il passaggio che la usa ne mette l'id in <code>dopo</code>. Due campi facoltativi: <code>dopo</code>, i passaggi del piatto che vengono prima (i gusci vanno tolti prima di fare il brodo), e <code>forniti</code>, gli ingredienti che arrivano già dal piatto e non vanno comprati. Una ricetta con <code>anticipabile</code> (<code>{"ore": 24, "come": "In frigo"}</code>) si può fare tutta prima. Piano, spesa e guida uniscono tutto da soli; in schema.org ogni sotto-ricetta diventa una <code>HowToSection</code>.</p>
   <table class="stack"><thead><tr><th>Campo del passaggio</th><th>A cosa serve</th></tr></thead><tbody>${campi.map(([a, b]) => `<tr><td><code>${a}</code></td><td>${b}</td></tr>`).join('')}</tbody></table>
   <h2>Le ricette in formato standard</h2>
-  ${ricette().map((r, i) => `<details><summary>${esc(r.titolo)}</summary><button class="pri sm" data-cop="${i}">Copia</button> <button class="sm" data-copso="${i}">Copia come schema.org</button> <span id="cm${i}" role="status"></span><textarea id="ct${i}" class="hid" readonly></textarea><pre>${esc(JSON.stringify(r, null, 2))}</pre></details>`).join('')}
+  ${ricette().map((r, i) => `<details><summary>${esc(r.titolo)}</summary><button class="pri sm" data-cop="${i}">Copia</button> <button class="sm" data-copso="${i}">Copia come schema.org</button> <span id="cm${i}" role="status"></span><textarea id="ct${i}" class="hid" readonly></textarea><pre>${esc(JSON.stringify(daCopiare(r.id), null, 2))}</pre></details>`).join('')}
   <h2>Tecniche nella libreria</h2>
   <p class="lead">Ogni tecnica ha un riassunto e il link a una fonte da cui approfondire. Le voci «da verificare» non sono ancora state riviste. Se una ricetta usa una tecnica che manca, l'app mostra quella della famiglia: per «pulizia.molluschi.polpo» cerca «pulizia.molluschi».</p>
   <ul class="tecl">${Object.values(LIB.tecniche).map(t => `<li><b>${esc(t.nome)}</b>${t.stato === 'bozza' ? ' <span class="b ant">da verificare</span>' : ''}<small><code>${esc(t.id)}</code> · ${esc(t.attrezzo || '')}</small>${fonteHtml(t)}</li>`).join('')}</ul>`;
@@ -1018,6 +1131,7 @@ function validaTecnica(t) {
   return err;
 }
 function caricaTecnicheImportate() { for (const t of S.tecnicheImportate || []) if (!LIB.baseTec.has(t.id)) LIB.tecniche[t.id] = { ...t, stato: 'bozza' }; }
+const porzSes = id => S.sessione?.ricette.find(y => y.id === id)?.porzioni;
 function ingHtml(x) {
   const ses = S.sessione, por = ses.ricette.find(y => y.id === x.r.id)?.porzioni || x.r.porzioni;
   const l = (x.p.ingredienti || []).map(id => ing(x.r, id)).filter(Boolean);
@@ -1063,13 +1177,13 @@ function vCucina() {
   const x = C.adesso;
   const timers = C.timer.map(t => { const st = ses.passi[t.k]; return `
     <div class="timer" style="--c:${colore(t.r.id)}"><div class="ring" data-pb="${esc(t.k)}" style="--p:0"><strong data-cd="${esc(t.k)}">${conta((st.scade - Date.now()) / 1000)}</strong></div>
-    <div class="tinfo"><small>${esc(t.r.titolo)}</small><b>${esc(t.p.titolo)}</b>
+    <div class="tinfo"><small>${doveHtml(t.p, t.r, porzSes(t.r.id))}</small><b>${esc(t.p.titolo)}</b>
     <div class="tb"><button data-piu="${esc(t.k)}">+5 min</button><button data-fine="${esc(t.k)}">Finito</button></div></div></div>`; }).join('');
   let corpo;
   if (C.finito) corpo = `<section class="now done"><h2>Tutto pronto</h2><p>Buon appetito.</p><button class="pri big" id="chiudi">Chiudi la sessione</button></section>`;
-  else if (x && C.modo === 'attivo') corpo = `<section class="now" style="--c:${colore(x.r.id)}"><p class="who">Adesso · ${esc(x.r.titolo)}</p><h2>${esc(x.p.titolo)}</h2><p class="txt">${esc(x.p.testo)}</p>${ingHtml(x)}${tecnicheDi(x.p, x.r).map((t, i) => tecnicaHtml(t, i === 0)).join('')}<p class="meta">Circa ${durata(x.dur)}</p><button class="pri big" data-fatto="${esc(x.k)}">Fatto</button></section>`;
-  else if (x && C.modo === 'avvia') corpo = `<section class="now" style="--c:${colore(x.r.id)}"><p class="who">Adesso · ${esc(x.r.titolo)}</p><h2>${esc(x.p.titolo)}</h2><p class="txt">${esc(x.p.avvio_testo || '')}</p>${ingHtml(x)}${tecnicheDi(x.p, x.r).map(t => tecnicaHtml(t, false)).join('')}<p class="meta">${esc(x.p.testo || '')}</p><button class="pri big" data-avvia="${esc(x.k)}">Avvia il timer · ${durata(x.dur)}</button></section>`;
-  else { const n = C.prossimi[0]; corpo = `<section class="now wait"><p class="who">In attesa</p>${n ? `<h2>Prossimo: ${esc(n.x.p.titolo)}</h2><p class="txt">${esc(n.x.r.titolo)} · tra <b data-next="${n.s}">${conta((n.s - Date.now()) / 1000)}</b></p>` : '<h2>Aspetta che finiscano i timer</h2>'}<p class="meta">Puoi appoggiare il telefono. In questa versione web gli avvisi suonano solo se l'app è aperta e lo schermo è acceso: nell'APK suoneranno anche a telefono bloccato.</p></section>`; }
+  else if (x && C.modo === 'attivo') corpo = `<section class="now" style="--c:${colore(x.r.id)}"><p class="who">Adesso · ${doveHtml(x.p, x.r, porzSes(x.r.id))}</p><h2>${esc(x.p.titolo)}</h2><p class="txt">${esc(x.p.testo)}</p>${ingHtml(x)}${tecnicheDi(x.p, x.r).map((t, i) => tecnicaHtml(t, i === 0)).join('')}<p class="meta">Circa ${durata(x.dur)}</p><button class="pri big" data-fatto="${esc(x.k)}">Fatto</button></section>`;
+  else if (x && C.modo === 'avvia') corpo = `<section class="now" style="--c:${colore(x.r.id)}"><p class="who">Adesso · ${doveHtml(x.p, x.r, porzSes(x.r.id))}</p><h2>${esc(x.p.titolo)}</h2><p class="txt">${esc(x.p.avvio_testo || '')}</p>${ingHtml(x)}${tecnicheDi(x.p, x.r).map(t => tecnicaHtml(t, false)).join('')}<p class="meta">${esc(x.p.testo || '')}</p><button class="pri big" data-avvia="${esc(x.k)}">Avvia il timer · ${durata(x.dur)}</button></section>`;
+  else { const n = C.prossimi[0]; corpo = `<section class="now wait"><p class="who">In attesa</p>${n ? `<h2>Prossimo: ${esc(n.x.p.titolo)}</h2><p class="txt">${esc(doveTesto(n.x.p, n.x.r))} · tra <b data-next="${n.s}">${conta((n.s - Date.now()) / 1000)}</b></p>` : '<h2>Aspetta che finiscano i timer</h2>'}<p class="meta">Puoi appoggiare il telefono. In questa versione web gli avvisi suonano solo se l'app è aperta e lo schermo è acceso: nell'APK suoneranno anche a telefono bloccato.</p></section>`; }
   const lista = C.prossimi.filter(p => p.x !== x).slice(0, 6);
   const menu = S.menu.find(m => m.id === ses.menu);
   const fatti = C.R.lista.filter(y => ses.passi[y.k].stato === 'fatto').sort((a, b) => ses.passi[a.k].fine - ses.passi[b.k].fine);
@@ -1079,10 +1193,10 @@ function vCucina() {
   ${avvisi.map((a, i) => `<div class="toast" style="--c:${a.c}"><span><b>${esc(a.t)}</b> ${esc(a.m)}</span><button data-ok="${i}">OK</button></div>`).join('')}
   ${timers ? `<div class="timers">${timers}</div>` : ''}
   ${corpo}
-  ${lista.length ? `<h2 class="sm">Poi</h2><ol class="seq">${lista.map(p => `<li style="--c:${colore(p.x.r.id)}"><time>${ora(p.s)}${giorno(p.s) ? `<small>${esc(giorno(p.s))}</small>` : ''}</time><span><b>${esc(p.x.p.titolo)}</b> · ${esc(p.x.r.titolo)}  ${badge(p.x.p)}</span></li>`).join('')}</ol>` : ''}
-  ${fatti.length ? `<h2 class="sm">Già fatti (${fatti.length})</h2><ol class="seq fatti">${fatti.map(y => `<li style="--c:${colore(y.r.id)}"><time>${ora(ses.passi[y.k].fine)}</time><span><b>✓ ${esc(y.p.titolo)}</b> · ${esc(y.r.titolo)} <button class="link sm" data-st="${esc(y.k)}" data-v="da fare">Annulla</button></span></li>`).join('')}</ol>` : ''}
+  ${lista.length ? `<h2 class="sm">Poi</h2><ol class="seq">${lista.map(p => `<li style="--c:${colore(p.x.r.id)}"><time>${ora(p.s)}${giorno(p.s) ? `<small>${esc(giorno(p.s))}</small>` : ''}</time><span><b>${esc(p.x.p.titolo)}</b> · ${doveHtml(p.x.p, p.x.r, porzSes(p.x.r.id))} ${badge(p.x.p)}</span></li>`).join('')}</ol>` : ''}
+  ${fatti.length ? `<h2 class="sm">Già fatti (${fatti.length})</h2><ol class="seq fatti">${fatti.map(y => `<li style="--c:${colore(y.r.id)}"><time>${ora(ses.passi[y.k].fine)}</time><span><b>✓ ${esc(y.p.titolo)}</b> · ${esc(doveTesto(y.p, y.r))} <button class="link sm" data-st="${esc(y.k)}" data-v="da fare">Annulla</button></span></li>`).join('')}</ol>` : ''}
   <details id="tutti" ${aperti.tutti ? 'open' : ''}><summary>Tutti i passaggi: cambia lo stato</summary>
-    <ul class="stati">${C.R.lista.slice().sort((a, b) => ses.passi[a.k].ps - ses.passi[b.k].ps).map(y => { const st = ses.passi[y.k].stato; return `<li style="--c:${colore(y.r.id)}"><span><b>${esc(y.p.titolo)}</b><small>${esc(y.r.titolo)} · ${st}</small></span><span class="sb">${['da fare', 'in corso', 'fatto'].map(v => `<button data-st="${esc(y.k)}" data-v="${v}" ${v === st ? 'disabled aria-pressed="true"' : ''}>${v === 'da fare' ? 'Da fare' : v === 'in corso' ? 'In corso' : 'Fatto'}</button>`).join('')}</span></li>`; }).join('')}</ul>
+    <ul class="stati">${C.R.lista.slice().sort((a, b) => ses.passi[a.k].ps - ses.passi[b.k].ps).map(y => { const st = ses.passi[y.k].stato; return `<li style="--c:${colore(y.r.id)}"><span><b>${esc(y.p.titolo)}</b><small>${esc(doveTesto(y.p, y.r))} · ${st}</small></span><span class="sb">${['da fare', 'in corso', 'fatto'].map(v => `<button data-st="${esc(y.k)}" data-v="${v}" ${v === st ? 'disabled aria-pressed="true"' : ''}>${v === 'da fare' ? 'Da fare' : v === 'in corso' ? 'In corso' : 'Fatto'}</button>`).join('')}</span></li>`; }).join('')}</ul>
     <p class="meta">«In corso» su un passaggio che va da solo fa ripartire il timer da adesso.</p>
   </details>`;
   aggiornaStatoSchermo();
@@ -1115,8 +1229,8 @@ function tick() {
       const tempi = c.a != null ? [c.a] : Array.from({ length: Math.floor((x.dur - 1) / c.ogni) }, (_, j) => (j + 1) * c.ogni);
       for (const t of tempi) { const id = i + '@' + t; if (trascorso >= t && trascorso < t + 120 && !st.cf.includes(id)) { st.cf.push(id); ultimo = c.testo; } else if (trascorso >= t + 120 && !st.cf.includes(id)) st.cf.push(id); }
     });
-    if (ultimo && now < st.scade) { avvisi.push({ t: x.r.titolo + ':', m: ultimo, c: colore(x.r.id) }); suona(1, 660); cambio = true; }
-    if (now >= st.scade) { st.stato = 'fatto'; st.fine = st.scade; avvisi.push({ t: x.r.titolo + ':', m: x.p.titolo + ' è finito.', c: colore(x.r.id) }); suona(3); cambio = true; }
+    if (ultimo && now < st.scade) { avvisi.push({ t: doveTesto(x.p, x.r) + ':', m: ultimo, c: colore(x.r.id) }); suona(1, 660); cambio = true; }
+    if (now >= st.scade) { st.stato = 'fatto'; st.fine = st.scade; avvisi.push({ t: doveTesto(x.p, x.r) + ':', m: x.p.titolo + ' è finito.', c: colore(x.r.id) }); suona(3); cambio = true; }
   }
   if (cambio) salva();
   if (vista() === 'cucina') {
@@ -1130,6 +1244,9 @@ function tick() {
 // ---------- eventi ----------
 document.addEventListener('click', e => {
   const card = e.target.closest('.card[data-card]');
+  const lp = e.target.closest('[data-prep]'), la = e.target.closest('[data-apri]');
+  if (lp) { e.preventDefault(); apriPrep(lp.dataset.in, lp.dataset.prep, +lp.dataset.pers || 0); return; }
+  if (la) { apriRicetta(la.dataset.apri); return; }
   if (card && !e.target.closest('button, a, input, select, details, label')) { apriRicetta(card.dataset.card); return; }
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset, ses = S.sessione;
@@ -1164,7 +1281,7 @@ document.addEventListener('click', e => {
   else if (d.sotto) { S.sottoMenu = d.sotto; salva(); vMenu(); }
   else if (b.id === 'avvia' && M) avviaSessione(calcolaPiano(M), M);
   else if (b.id === 'vaiCucina') { location.hash = 'cucina'; }
-  else if (b.id === 'copia' && M) { const txt = Object.values(vociSpesa(M)).filter(v => !M.spesaOk[v.k]).map(v => `- ${v.nome}: ${qta(v.q, v.u)}`).join('\n') || 'Hai già tutto.'; copia(txt, '#copMsg', '#copTxt'); }
+  else if (b.id === 'copia' && M) { const txt = Object.values(vociSpesa(M)).filter(v => !M.spesaOk[v.k]).map(v => `- ${v.nome}: ${v.q > 0 ? qta(v.q, v.u) : 'q.b.'}`).join('\n') || 'Hai già tutto.'; copia(txt, '#copMsg', '#copTxt'); }
   else if (d.mchiedi) { menuDaEliminare = d.mchiedi; vMenu(); }
   else if (d.mno) { menuDaEliminare = null; vMenu(); }
   else if (d.mdel) {
@@ -1187,7 +1304,7 @@ document.addEventListener('click', e => {
   else if (b.id === 'copiaPrompt') copia(PROMPT_CHAT, '#cpMsg', '#cpTxt');
   else if (b.id === 'copiaBm') copia(BOOKMARKLET, '#bmMsg', '#bmTxt');
   else if (d.copso != null) { const r = ricette()[+d.copso]; copia(JSON.stringify(aSchemaOrg(r), null, 2), '#cm' + d.copso, '#ct' + d.copso); }
-  else if (d.cop != null) { const r = ricette()[+d.cop]; copia(JSON.stringify(r, null, 2), '#cm' + d.cop, '#ct' + d.cop); }
+  else if (d.cop != null) { const r = ricette()[+d.cop]; copia(JSON.stringify(daCopiare(r.id), null, 2), '#cm' + d.cop, '#ct' + d.cop); }
   else if (d.fatto) { sbloccaAudio(); const st = ses.passi[d.fatto]; st.stato = 'fatto'; st.fine = Date.now(); salva(); vCucina(); scrollTo(0, 0); }
   else if (d.avvia) { sbloccaAudio(); const x = sessioneLista().find(y => y.k === d.avvia); const st = ses.passi[d.avvia]; st.stato = 'in corso'; st.inizio = Date.now(); st.scade = Date.now() + x.dur * 1000; st.cf = []; salva(); vCucina(); scrollTo(0, 0); }
   else if (d.piu) { ses.passi[d.piu].scade += 300000; salva(); aggiornaConti(); }
@@ -1239,11 +1356,16 @@ function importa() {
   S.tecnicheImportate ||= [];
   for (const t of okTec) { S.tecnicheImportate = S.tecnicheImportate.filter(x => x.id !== t.id); S.tecnicheImportate.push(t); }
   caricaTecnicheImportate();
+  const trovaQui = id => elenco.find(x => x?.id === id) || grezza(id), citate = new Set(elenco.flatMap(x => (Array.isArray(x?.sottoricette) ? x.sottoricette : []).map(y => y?.id)));
   for (const r of elenco) {
-    const err = valida(r);
+    // una sotto-ricetta che c'è già tra quelle di base arriva insieme al piatto: si usa quella di base
+    if (citate.has(r?.id) && LIB.base.some(b => b.id === r.id)) continue;
+    const err = valida(r, trovaQui);
     if (LIB.base.some(b => b.id === r?.id)) err.push(`L'id "${r.id}" è già usato da una ricetta di base.`);
     if (err.length) errori.push(`<b>${esc(r?.titolo || r?.id || 'Ricetta')}</b>: ${err.map(esc).join(' ')}`); else ok.push(r);
   }
+  // un piatto non si importa se una sua sotto-ricetta è stata scartata
+  for (let n = -1; n !== ok.length;) { n = ok.length; for (const r of [...ok]) { const m = (r.sottoricette || []).find(x => !ok.some(y => y.id === x.id) && !grezza(x.id)); if (m) { ok.splice(ok.indexOf(r), 1); errori.push(`<b>${esc(r.titolo)}</b>: la sotto-ricetta "${esc(m.id)}" non è valida.`); } } }
   for (const r of ok) { S.importate = S.importate.filter(x => x.id !== r.id); S.importate.push(r); }
   salva();
   if (ok.length || okTec.length) { vRicette(); $('#impMsg').innerHTML = `<p class="okm">Importate: ${[...ok.map(r => esc(r.titolo)), ...okTec.map(t => 'tecnica «' + esc(t.nome) + '»')].join(', ')}.</p>${errori.length ? `<p class="warn">${errori.join('<br>')}</p>` : ''}`; }
@@ -1274,7 +1396,10 @@ async function start(d) {
     for (const k of ['anticipo', 'modo', 'target', 'targetData', 'spesaOk']) delete S[k];
     S.sel = {}; S.init = true;
   }
-  if (!S.init) { nuovoMenu({ nome: 'Menu di prova', ricette: LIB.base.map(r => ({ id: r.id, porzioni: r.porzioni })) }); S.sel = {}; S.init = true; }
+  if (!S.init) { nuovoMenu({ nome: 'Menu di prova', ricette: LIB.base.filter(r => corsoDi(r) !== 'altro').map(r => ({ id: r.id, porzioni: r.porzioni })) }); S.sel = {}; S.init = true; }
+  // preparazioni segnate «fatte prima» quando non erano ancora ricette a sé
+  const VECCHIE = { 'polenta-pasticciata:ragu': 'ragu-di-carne', 'polenta-pasticciata:besciamella': 'besciamella', 'crostini-polenta-baccala:polenta': 'polenta', 'crostini-polenta-baccala:manteca': 'baccala-mantecato', 'risotto-seppie-mazzancolle:brodo': 'brodo-di-crostacei' };
+  for (const m of S.menu) for (const [k, sid] of Object.entries(VECCHIE)) if (m.anticipo && k in m.anticipo) { if (m.anticipo[k]) m.anticipo[chiaveSotto(k.split(':')[0], sid)] = true; delete m.anticipo[k]; }
   applicaAttrezzi(); caricaTecnicheImportate(); salva();
   H?.snapshot(() => S);
   if (!importaDaIndirizzo()) mostra();
@@ -1375,17 +1500,19 @@ function normalizza(x, fonte) {
   if (!x || typeof x !== 'object') return null;
   if (x.ricetta && typeof x.ricetta === 'object') x = x.ricetta;
   const ing = (Array.isArray(x.ingredienti) ? x.ingredienti : []).slice(0, 80).map((i, k) => ({
-    id: /^[a-z0-9_-]{1,30}$/i.test(i?.id) ? i.id : 'i' + (k + 1), nome: testo(i?.nome, 80) || 'Ingrediente', q: num(i?.q, 0, 100000, 0),
+    id: /^[a-z0-9_-]{1,80}$/i.test(i?.id) ? i.id : 'i' + (k + 1), nome: testo(i?.nome, 80) || 'Ingrediente', q: num(i?.q, 0, 100000, 0),
     u: ['g', 'ml', 'pz'].includes(i?.u) ? i.u : 'pz', ...(i?.opzionale ? { opzionale: true } : {}), reparto: REPARTI.includes(i?.reparto) ? i.reparto : 'Altro'
   }));
   const vistiI = new Set(); ing.forEach((i, k) => { if (vistiI.has(i.id)) i.id = 'i' + (k + 1) + 'b'; vistiI.add(i.id); });
+  // sotto-ricette citate (gli id si riscrivono come quelli delle ricette)
+  const refs = (Array.isArray(x.sottoricette) ? x.sottoricette : []).slice(0, 8).filter(q => typeof q?.id === 'string').map(q => ({ id: slug(q.id), dose: num(q.dose, 0.01, 100, 1), dopo: Array.isArray(q.dopo) ? q.dopo : [], forniti: Array.isArray(q.forniti) ? q.forniti.filter(f => typeof f === 'string') : [] }));
   const pas = [], vistiP = new Set();
   (Array.isArray(x.passaggi) ? x.passaggi : []).slice(0, 60).forEach((p, k) => {
-    let id = /^[a-z0-9_-]{1,30}$/i.test(p?.id) ? p.id : 'p' + (k + 1); if (vistiP.has(id)) id = 'p' + (k + 1) + 'b';
+    let id = /^[a-z0-9_-]{1,80}$/i.test(p?.id) ? p.id : 'p' + (k + 1); if (vistiP.has(id)) id = 'p' + (k + 1) + 'b';
     const tipo = p?.tipo === 'passivo' ? 'passivo' : 'attivo';
     const q = { id, titolo: testo(p?.titolo, 80) || testo(p?.testo, 60) || 'Passaggio ' + (k + 1), testo: testo(p?.testo, 800), tipo, durata: Math.round(num(p?.durata, 30, 86400, 300)) };
     if (tipo === 'passivo' && p?.avvio != null) q.avvio = Math.round(num(p.avvio, 0, 3600, 30));
-    q.dopo = (Array.isArray(p?.dopo) ? p.dopo : []).filter(d => vistiP.has(d));
+    q.dopo = (Array.isArray(p?.dopo) ? p.dopo : []).map(d => vistiP.has(d) ? d : refs.some(y => y.id === slug(d)) ? slug(d) : null).filter(Boolean);
     if (NOME_ATT[p?.risorsa]) q.risorsa = p.risorsa;
     if (p?.temperatura != null && Number.isFinite(+p.temperatura)) q.temperatura = Math.round(num(p.temperatura, 30, 300, 180));
     const at = (Array.isArray(p?.attrezzi) ? p.attrezzi : []).filter(a => NOME_ATT[a]); if (at.length) q.attrezzi = at;
@@ -1396,11 +1523,13 @@ function normalizza(x, fonte) {
   });
   const corso = (Array.isArray(x.tag) ? x.tag : []).map(t => String(t).toLowerCase()).find(t => USCITA[t] != null && t !== 'altro');
   const r = {
-    standard: 'ricetta-guidata/0.2', id: slug(x.id || x.titolo), titolo: testo(x.titolo, 80) || 'Ricetta importata', descrizione: testo(x.descrizione, 300),
+    standard: 'ricetta-guidata/0.3', id: slug(x.id || x.titolo), titolo: testo(x.titolo, 80) || 'Ricetta importata', descrizione: testo(x.descrizione, 300),
     porzioni: Math.round(num(x.porzioni, 1, 50, 4)), tag: corso ? [corso] : [],
     diete: (Array.isArray(x.diete) ? x.diete : []).filter(d => DIETE.includes(d)),
     ...(Array.isArray(x.allergeni) ? { allergeni: x.allergeni.filter(a => ALL_ID.includes(a)) } : {}),
     ...(x.kcal != null && num(x.kcal, 1, 9999, 0) ? { kcal: Math.round(num(x.kcal, 1, 9999, 0)) } : {}),
+    ...(refs.length ? { sottoricette: refs.map(y => { const dopo = y.dopo.filter(d => vistiP.has(d)); return { id: y.id, dose: y.dose, ...(dopo.length ? { dopo } : {}), ...(y.forniti.length ? { forniti: y.forniti } : {}) }; }) } : {}),
+    ...(x.anticipabile && typeof x.anticipabile === 'object' ? { anticipabile: { ore: num(x.anticipabile.ore, 0, 168, 1), come: testo(x.anticipabile.come, 200) } } : {}),
     ingredienti: ing, passaggi: pas,
     ...(riscDi(x) ? { riscaldabile: riscDi(x) } : {})
   };
@@ -1409,24 +1538,48 @@ function normalizza(x, fonte) {
   return r;
 }
 
+// Un piatto con le sue sotto-ricette: { "ricette": [piatto, base, base...] }. Gli id già usati
+// nella raccolta cambiano, insieme ai rimandi; i rimandi a ricette che non ci sono si tolgono.
+function normalizzaTutto(x, fonte) {
+  const l = Array.isArray(x?.ricette) ? x.ricette : [x], r = normalizza(l[0], fonte);
+  if (!r) return null;
+  let extra = l.slice(1, 9).map(y => normalizza(y, fonte)).filter(y => y && y.passaggi.length && y.id !== r.id);
+  extra = extra.filter((y, i) => extra.findIndex(z => z.id === y.id) === i);
+  for (const y of extra) { delete y.sottoricette; y.tag = ['base']; const suoi = new Set(y.passaggi.map(p => p.id)); y.passaggi.forEach(p => { p.dopo = p.dopo.filter(d => suoi.has(d)); }); }
+  const togli = id => { r.sottoricette = r.sottoricette.filter(z => z.id !== id); r.passaggi.forEach(p => { p.dopo = p.dopo.filter(d => d !== id); }); };
+  for (const y of [...(r.sottoricette || [])]) if (!extra.some(z => z.id === y.id)) togli(y.id);
+  extra = extra.filter(y => (r.sottoricette || []).some(z => z.id === y.id));
+  if (!r.sottoricette?.length) delete r.sottoricette;
+  const presi = new Set([...grezze().map(y => y.id), ...r.passaggi.map(p => p.id)]);
+  for (const y of extra) {
+    let id = y.id, n = 2; while (presi.has(id)) id = y.id + '-' + n++;
+    presi.add(id); if (id === y.id) continue;
+    r.sottoricette.forEach(z => { if (z.id === y.id) z.id = id; }); r.passaggi.forEach(p => { p.dopo = p.dopo.map(d => d === y.id ? id : d); }); y.id = id;
+  }
+  return { r, extra };
+}
+
 // ---- schema.org ----
 const DIETE_SO = { vegano: 'https://schema.org/VeganDiet', vegetariano: 'https://schema.org/VegetarianDiet' };
 const isoDurata = sec => { const m = Math.round(sec / 60), h = Math.floor(m / 60); return 'PT' + (h ? h + 'H' : '') + (m % 60 || !h ? (m % 60) + 'M' : ''); };
 const plain = s => String(s).replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+const passoSO = p => ({ '@type': 'HowToStep', name: p.titolo, text: p.testo || p.titolo });
 function aSchemaOrg(r) {
   const o = {
     '@context': 'https://schema.org', '@type': 'Recipe', name: r.titolo, ...(r.descrizione ? { description: r.descrizione } : {}),
     recipeYield: `${r.porzioni} porzioni`, recipeCategory: CORSI_TUTTI.find(c => c[0] === corsoDi(r))?.[1].replace(/ \(.*\)/, ''),
     totalTime: isoDurata(durataRicetta(r)),
     recipeIngredient: r.ingredienti.map(i => (i.q > 0 ? plain(qta(i.q, i.u)) + ' ' : '') + i.nome + (i.opzionale ? ' (facoltativo)' : '')),
-    recipeInstructions: r.passaggi.map(p => ({ '@type': 'HowToStep', name: p.titolo, text: p.testo || p.titolo })),
+    recipeInstructions: r.prep ? [...r.prep.map(q => ({ '@type': 'HowToSection', name: q.r.titolo, itemListElement: r.passaggi.filter(p => p.sotto === q.id).map(passoSO) })), { '@type': 'HowToSection', name: r.titolo, itemListElement: r.passaggi.filter(p => !p.sotto).map(passoSO) }] : r.passaggi.map(passoSO),
     ...(serveA(r).length ? { tool: serveA(r).map(a => ({ '@type': 'HowToTool', name: NOME_ATT[a] })) } : {}),
     ...(kcalDi(r) ? { nutrition: { '@type': 'NutritionInformation', calories: kcalDi(r) + ' kcal' } } : {}),
     ...(urlSicuro(r.fonte?.url || r.fonte) ? { isBasedOn: r.fonte.url || r.fonte } : {})
   };
   const diete = [...DIETE.filter(d => dieteDi(r).has(d)).map(d => DIETE_SO[d]).filter(Boolean), ...(senza(r, 'glutine') ? ['https://schema.org/GlutenFreeDiet'] : [])];
   if (diete.length) o.suitableForDiet = diete;
-  const { modificata, note, ...pulita } = r; o.ricettaGuidata = pulita;
+  // la versione completa viaggia già unita, così non serve avere le sotto-ricette
+  const { modificata, note, sottoricette, prep, proprie, ...pulita } = r, senzaRif = ({ sotto, nomeSotto, ...x }) => x;
+  o.ricettaGuidata = { ...pulita, ingredienti: r.ingredienti.map(senzaRif), passaggi: r.passaggi.map(senzaRif) };
   return o;
 }
 function trovaRecipe(o, prof = 0) {
@@ -1494,23 +1647,25 @@ function daSchemaOrg(o, url) {
 }
 
 // ---- proposta da confermare ----
-function apriProposta(r, da, stima) {
-  dettaglio = { proposta: r, da, stima: !!stima, pers: r.porzioni, ultimoFuoco: document.activeElement };
+function apriProposta(r, da, stima, extra = []) {
+  dettaglio = { proposta: r, extra, da, stima: !!stima, pers: r.porzioni, ultimoFuoco: document.activeElement };
   disegnaDettaglio(true);
 }
 function confermaProposta() {
-  const r = dettaglio?.proposta; if (!r || valida(r).length) return;
-  let id = r.id, n = 2; const usato = x => ricette().some(y => y.id === x);
+  const r = dettaglio?.proposta, extra = dettaglio?.extra || [], trova = x => extra.find(y => y.id === x) || grezza(x);
+  if (!r || valida(r, trova).length || extra.some(y => valida(y, trova).length)) return;
+  let id = r.id, n = 2; const usato = x => grezze().some(y => y.id === x) || extra.some(y => y.id === x);
   while (usato(id)) id = r.id + '-' + n++;
-  r.id = id; S.importate = [...(S.importate || []), r]; salva();
+  r.id = id; S.importate = [...(S.importate || []), ...extra, r]; salva();
   dettaglio = { id: r.id, ultimoFuoco: null, modifica: false }; disegnaDettaglio(true);
 }
 
 // ---- prompt per Claude ----
-const ISTRUZIONI_FORMATO = `Trasforma la ricetta in JSON nel formato ricetta-guidata/0.2. Rispondi solo con l'oggetto JSON, senza testo prima o dopo.
-Campi della ricetta: "standard":"ricetta-guidata/0.2", "id" (minuscole e trattini), "titolo", "descrizione" (una frase), "porzioni" (numero), "tag" (un elenco con una sola portata tra antipasto, primo, secondo, contorno, dolce), "diete" (solo se certo: vegano, vegetariano, pescetariano), "allergeni" (tra: ${ALL_ID.join(', ')}; elenco vuoto se nessuno), "kcal" (stima per porzione, numero intero, contando solo ciò che si mangia), "ingredienti", "passaggi".
+const ISTRUZIONI_FORMATO = `Trasforma la ricetta in JSON nel formato ricetta-guidata/0.3. Rispondi solo con l'oggetto JSON, senza testo prima o dopo.
+Campi della ricetta: "standard":"ricetta-guidata/0.3", "id" (minuscole e trattini), "titolo", "descrizione" (una frase), "porzioni" (numero), "tag" (un elenco con una sola portata tra antipasto, primo, secondo, contorno, dolce), "diete" (solo se certo: vegano, vegetariano, pescetariano), "allergeni" (tra: ${ALL_ID.join(', ')}; elenco vuoto se nessuno), "kcal" (stima per porzione, numero intero, contando solo ciò che si mangia), "ingredienti", "passaggi".
 Ogni ingrediente: {"id":"i1","nome":"...","q":numero,"u":"g"|"ml"|"pz","reparto":uno tra ${REPARTI.join(', ')}}; aggiungi "opzionale":true se facoltativo. Converti in g, ml o pz (cucchiaio = 15 ml, cucchiaino = 5 ml); per q.b. metti q 0.
 Ogni passaggio: {"id":"p1","titolo":"verbo all'imperativo, breve","testo":"istruzione completa","tipo":"attivo" se tiene occupate le mani oppure "passivo" se va da solo (forno, bollitura, riposo),"durata":secondi,"dopo":[id dei passaggi che devono finire prima],"ingredienti":[id usati]}. Per un passivo aggiungi "avvio" (secondi di lavoro per avviarlo) e, se occupa un attrezzo, "risorsa" tra ${Object.keys(NOME_ATT).join(', ')} con "temperatura" in °C per il forno. Se un passaggio si può fare prima aggiungi "anticipabile":{"ore":numero,"come":"come conservarlo"}. Se tutta la ricetta si può preparare prima e riscaldare, aggiungi alla ricetta "riscaldabile":{"risorsa":"forno"|"fornello"|"microonde","durata":secondi,"temperatura":°C se forno}.
+Se il piatto contiene preparazioni che starebbero in piedi da sole (besciamella, ragù, brodo, crema), scrivile come ricette a parte e rispondi con {"ricette":[il piatto, le altre]}. Nel piatto metti "sottoricette":[{"id":"besciamella","dose":1}], dove "dose" è quante volte serve la ricetta così come l'hai scritta, e nel passaggio che la usa metti il suo id in "dopo". Gli ingredienti e i passaggi della preparazione stanno solo nella sua ricetta, non nel piatto. Se si può fare tutta prima, aggiungile "anticipabile":{"ore":numero,"come":"..."}. Non separare le operazioni semplici come un soffritto o un trito.
 Le dipendenze devono essere quelle vere: due preparazioni indipendenti non dipendono l'una dall'altra. Se un dato manca, stimalo con prudenza. Non inventare ingredienti che non ci sono.`;
 const PROMPT_CHAT = `${ISTRUZIONI_FORMATO}\nLa ricetta è nella foto (o nel testo) che ti allego. Alla fine incollerò il JSON nell'app Cucina guidata, in Ricette, Importa, Testo o JSON.`;
 async function chiediClaude(input, opz, msgEl) {
@@ -1538,9 +1693,9 @@ async function importaDaFoto() {
   const imgs = await Promise.all(files.map(riduciFoto));
   const x = await chiediClaude(`${ISTRUZIONI_FORMATO}\nLa ricetta è nelle ${imgs.length > 1 ? imgs.length + ' foto allegate, in ordine' : 'foto allegata'}.`, { images: imgs }, '#fotoMsg');
   if (b.isConnected) b.disabled = false;
-  const r = normalizza(x);
+  const { r, extra } = normalizzaTutto(x) || {};
   if (!r || !r.passaggi.length) { if (x) $('#fotoMsg').innerHTML = '<p class="warn">Nella foto non ho trovato una ricetta leggibile.</p>'; return; }
-  $('#fotoMsg').innerHTML = ''; apriProposta(r, 'dalla foto', false);
+  $('#fotoMsg').innerHTML = ''; apriProposta(r, 'dalla foto', false, extra);
 }
 // Dal sito: prima prova a leggere la pagina e i dati schema.org; se il sito non lo permette,
 // propone di incollare il testo della pagina (lo legge Claude) o il pulsante dei preferiti.
@@ -1570,9 +1725,9 @@ async function importaTestoConClaude() {
   if (t.length < 40) { $('#webMsg').innerHTML = '<p class="warn">Incolla il testo della ricetta, con ingredienti e procedimento.</p>'; return; }
   if (!claudeSample) return;
   const x = await chiediClaude(`${ISTRUZIONI_FORMATO}\nEcco il testo copiato dalla pagina${urlSicuro(url) ? ' ' + url : ''}, tra le righe di trattini:\n-----\n${t.slice(0, 30000)}\n-----`, {}, '#webMsg');
-  const r = normalizza(x, urlSicuro(url) ? url : null);
+  const { r, extra } = normalizzaTutto(x, urlSicuro(url) ? url : null) || {};
   if (!r || !r.passaggi.length) { if (x) $('#webMsg').innerHTML = '<p class="warn">Nel testo non ho trovato una ricetta.</p>'; return; }
-  $('#webMsg').innerHTML = ''; apriProposta(r, 'dal sito', false);
+  $('#webMsg').innerHTML = ''; apriProposta(r, 'dal sito', false, extra);
 }
 // Pulsante da mettere tra i preferiti: sulla pagina di una ricetta prende i dati schema.org
 // e li porta sul sito di Cucina guidata, dove la ricetta si conferma.
@@ -1614,7 +1769,7 @@ function importaHtml() {
         <p><b>${suClaude ? 'Piano C' : 'Piano B'}.</b> Sul computer trascina questo pulsante nella barra dei preferiti: <a class="btnlink bm" href="${esc(BOOKMARKLET)}">→ Cucina guidata</a>. Poi, sulla pagina della ricetta, premilo: la ricetta arriva sul sito di Cucina guidata da confermare. <button class="link" id="copiaBm">Copia il codice del pulsante</button> <span id="bmMsg" role="status"></span><textarea id="bmTxt" class="hid" readonly></textarea></p>
       </div>`;
   else corpo = `<p>Incolla il JSON di una ricetta nel formato <a href="#standard">ricetta-guidata</a> (anche un elenco, o un oggetto <code>{"ricette": [...], "tecniche": [...]}</code>) oppure una ricetta <a href="https://schema.org/Recipe" target="_blank" rel="noopener noreferrer">schema.org</a> in JSON-LD.</p>
-      <textarea id="impTxt" rows="8" spellcheck="false" placeholder='{"standard": "ricetta-guidata/0.2", "id": "...", ...}'></textarea>
+      <textarea id="impTxt" rows="8" spellcheck="false" placeholder='{"standard": "ricetta-guidata/0.3", "id": "...", ...}'></textarea>
       <button class="pri" id="impBtn">Importa</button><div id="impMsg" role="status"></div>`;
   return `<details class="imp" id="imp" ${aperti.imp ? 'open' : ''}><summary>Importa una ricetta</summary>
     <div class="seg imps" role="tablist">${T.map(([k, n]) => `<button data-imptab="${k}" role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -1622,11 +1777,16 @@ function importaHtml() {
 }
 
 // Testo per WhatsApp: titolo, persone, ingredienti ricalcolati, passaggi e fonte.
-function testoCondivisione(r, pers) {
-  const righe = [`*${r.titolo}*`, `Per ${pers} ${pers === 1 ? 'persona' : 'persone'} · ${durata(durataRicetta(r))}`, '', '*Ingredienti*'];
-  for (const i of r.ingredienti) righe.push(`- ${i.q > 0 ? plain(qta(i.q * pers / r.porzioni, i.u)) + ' ' : ''}${i.nome}${i.q > 0 ? '' : ' (q.b.)'}${i.opzionale ? ' (facoltativo)' : ''}`);
-  righe.push('', '*Procedimento*');
-  r.passaggi.forEach((p, k) => righe.push(`${k + 1}. ${p.testo || p.titolo}`));
+function testoCondivisione(r, pers, perChi) {
+  const righe = [`*${r.titolo}*`, `${perChi ? 'Dosi per ' + perChi : `Per ${pers} ${pers === 1 ? 'persona' : 'persone'}`} · ${durata(durataRicetta(r))}`, '', '*Ingredienti*'];
+  const rigaI = i => righe.push(`- ${i.q > 0 ? plain(qta(i.q * pers / r.porzioni, i.u)) + ' ' : ''}${i.nome}${i.q > 0 ? '' : ' (q.b.)'}${i.opzionale ? ' (facoltativo)' : ''}`);
+  const mie = r.proprie || r;
+  mie.ingredienti.forEach(rigaI);
+  for (const q of r.prep || []) { righe.push(`_${q.r.titolo}_`); r.ingredienti.filter(i => i.sotto === q.id).forEach(rigaI); }
+  // il testo di un passaggio che va da solo comincia da come si avvia
+  const passi = l => l.forEach((p, k) => righe.push(`${k + 1}. ${p.testo || p.titolo}`));
+  for (const q of r.prep || []) { righe.push('', `*${q.r.titolo}*`); passi(r.passaggi.filter(p => p.sotto === q.id)); }
+  righe.push('', r.prep ? `*${r.titolo}*` : '*Procedimento*'); passi(mie.passaggi);
   const f = r.fonte?.url || r.fonte; if (urlSicuro(f)) righe.push('', `Fonte: ${f}`);
   righe.push('', `Cucina guidata: ${SITO}`);
   return righe.join('\n').slice(0, 6000);

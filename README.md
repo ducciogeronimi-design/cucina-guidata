@@ -5,10 +5,10 @@ App web di cucina guidata: scegli le ricette, l'app crea un piano con i passaggi
 ## File
 
 - `index.html`: pagina e stili
-- `app.js`: interfaccia (schede Ricette, Piano, Spesa, Cucina, Standard)
+- `app.js`: interfaccia (sezioni Ricette, Menu, Cucina, Attrezzi, Standard)
 - `plan.js`: pianificatore (un cuoco, attrezzi con capacità, allineamento della fine, nessuna dipendenza dal DOM)
 - `tecniche.json`: libreria delle tecniche
-- `ricette/*.json`: ricette nel formato `ricetta-guidata/0.1`
+- `ricette/*.json`: ricette nel formato `ricetta-guidata/0.3`; un piatto può richiamarne altre con `sottoricette`
 
 ## Provarla in locale
 
